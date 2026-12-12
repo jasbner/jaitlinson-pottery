@@ -1,76 +1,58 @@
 # Jaitlinson Pottery
 
-Source for https://jaitlinson.com. The frontend deploys to Cloudflare Pages on every push to `main`; the Stripe checkout function deploys to Firebase manually. See [DEPLOYMENT.md](DEPLOYMENT.md).
+Source for https://jaitlinson.com — a small shop built with React (Create React App + Tailwind). Products are stored in Firestore, and checkout goes through Stripe via a Firebase Cloud Function.
 
----
+- **Frontend** (`src/`, `public/`): deployed to Cloudflare Pages automatically on every push to `main`.
+- **Checkout function** (`functions/`): deployed to Firebase manually.
 
-# Getting Started with Create React App
+See [DEPLOYMENT.md](DEPLOYMENT.md) for how releases, rollbacks, and secrets work.
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+## Local setup
 
-## Available Scripts
+### 1. Install Node and npm
 
-In the project directory, you can run:
+Node 22 or newer. On Ubuntu:
 
-### `npm start`
+```bash
+sudo apt install npm
+```
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+(`functions/` declares Node 24, which only matters if you run the functions locally with the Firebase emulator — use [nvm](https://github.com/nvm-sh/nvm) for that.)
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+### 2. Install dependencies
 
-### `npm test`
+```bash
+npm ci
+cd functions && npm ci   # only needed when working on the checkout function
+```
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+### 3. Create `.env.local`
 
-### `npm run build`
+```bash
+cp .env.example .env.local
+```
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+Fill in the values from Cloudflare → Workers & Pages → `jaitlinson-pottery` → **Settings → Variables and Secrets**. These are public browser settings (Firebase web config and the Stripe *publishable* key), not secrets. `.env.local` is gitignored.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+> If the page says **"No pottery items found in database"**, `.env.local` is most likely missing or incomplete — not an empty database.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+### 4. Run it
 
-### `npm run eject`
+```bash
+npm start
+```
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+Opens at http://localhost:3000. The dev server reads `.env.local` only at startup, so **restart it after editing that file**.
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+Local runs use the **live** Firestore data and the deployed checkout function, so be careful when testing anything that writes.
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
+### Testing checkout
 
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
+Stripe is currently in **test mode**. Use card `4242 4242 4242 4242`, any future expiry date, and any CVC — no real charge is made.
 
-## Learn More
+## Other commands
 
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+| Command | What it does |
+|---------|--------------|
+| `npm test` | Run tests in watch mode |
+| `npm run build` | Production build into `build/` (what Cloudflare runs) |

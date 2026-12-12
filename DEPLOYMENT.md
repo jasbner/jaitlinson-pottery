@@ -49,7 +49,22 @@ Set in the Pages project under **Settings → Variables and Secrets** (none are 
 
 These are baked into the JavaScript bundle at build time, so after changing one you must redeploy (push a commit, or *Retry deployment* in the dashboard). They are visible to anyone viewing the site — never put a secret key here.
 
-For local development, put the same variables in `.env.local` (gitignored) and run `npm start`.
+For local development, copy `.env.example` to `.env.local` and fill in the same values — see [README.md](README.md#local-setup).
+
+## Stripe: test mode vs. live
+
+**As of December 2026 the live site uses Stripe test mode** (`pk_test_…`), so checkout on jaitlinson.com cannot take real payments. To go live, the publishable key and the secret key must be switched together, from the same Stripe account and mode:
+
+1. In the Stripe dashboard, turn off *Test mode* and copy the live keys (`pk_live_…` and `sk_live_…`).
+2. Backend: set the secret key and redeploy the function.
+   ```bash
+   firebase functions:secrets:set STRIPE_SECRET_KEY   # paste sk_live_…
+   firebase deploy --only functions
+   ```
+3. Frontend: in Cloudflare Pages → **Settings → Variables and Secrets**, set `REACT_APP_STRIPE_PUBLISHABLE_KEY` to `pk_live_…` (Production environment), then redeploy.
+4. Make a small real purchase and refund it from the Stripe dashboard to confirm.
+
+The publishable key and secret key must be the same mode — a mismatched pair makes checkout fail. Because local runs and branch previews call the **same deployed function**, once it has the live secret key they also need the live publishable key, and checkout from them charges real cards. (Testing safely after going live would require a separate test-mode function; not set up today.)
 
 ## Backend (Firebase Cloud Functions)
 

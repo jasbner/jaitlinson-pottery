@@ -5,9 +5,9 @@
 // firestore.rules, storage.rules and src/config.js.
 const ADMIN_EMAIL = 'jasbner@gmail.com';
 
-// Resend's shared sender can email the Resend account owner without verifying a domain.
-// Switch to an address on jaitlinson.com once the domain is verified in Resend.
-const EMAIL_FROM = 'Jaitlinson Pottery <onboarding@resend.dev>';
+// jaitlinson.com is verified in Resend (DNS records in Cloudflare; see DEPLOYMENT.md), so
+// any address on it can send. Nothing receives mail at it: replies go to the buyer.
+const EMAIL_FROM = 'Jaitlinson Pottery <orders@jaitlinson.com>';
 
 const PRODUCTS_COLLECTION = 'pottery-image';
 const ORDERS_COLLECTION = 'orders';

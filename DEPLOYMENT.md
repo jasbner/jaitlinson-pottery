@@ -143,8 +143,16 @@ The webhook marks pieces sold **before** it sends the email, but it returns an e
 
 The webhook sends each sale to `ADMIN_EMAIL` (jasbner@gmail.com) from `EMAIL_FROM` in [`functions/config.js`](functions/config.js), with reply-to set to the buyer. Test-mode sales are prefixed **[TEST]**.
 
-- The Resend account must be **signed up as jasbner@gmail.com**: until a domain is verified, Resend's shared sender `onboarding@resend.dev` can only send to the account owner's address.
-- To send from `orders@jaitlinson.com` instead: add the domain in Resend, add the DNS records it lists in Cloudflare, then change `EMAIL_FROM` and deploy functions.
+- Emails come from **`orders@jaitlinson.com`**. `jaitlinson.com` is verified in Resend (region us-east-1) with click and open tracking off. Nobody receives mail at that address; replying goes to the buyer.
+- DNS records in Cloudflare (all DNS only, not proxied), created from the command line:
+  - `TXT resend._domainkey`: DKIM signing key (from Resend).
+  - `MX send` → `feedback-smtp.us-east-1.amazonses.com` (10) and `TXT send` → `v=spf1 include:amazonses.com ~all`: bounces and SPF for the sending subdomain.
+  - `CNAME rsend` → `send.forge.rmta.net`: Resend's return path.
+  - `TXT _dmarc` → `v=DMARC1; p=none;`: DMARC in monitor mode, which Gmail and Yahoo expect from senders.
+  
+  These live on subdomains, so they don't conflict with any mailbox you add for `jaitlinson.com` later. Remove or change them only together with the Resend domain.
+- Two admin keys for doing this from the CLI live outside the repo, in `~/.config/jaitlinson/` (mode 600): `cloudflare-token` (Cloudflare API token, *Edit zone DNS* on jaitlinson.com only) and `resend-admin-key` (Resend, full access). The functions use only the sending-only `RESEND_API_KEY` secret.
+- Check the domain: `curl -s https://api.resend.com/domains -H "Authorization: Bearer $(cat ~/.config/jaitlinson/resend-admin-key)"`.
 
 ## Stripe: test mode vs. live
 
@@ -153,7 +161,7 @@ The webhook sends each sale to `ADMIN_EMAIL` (jasbner@gmail.com) from `EMAIL_FRO
 Go-live checklist:
 
 1. **Activate the Stripe account** (business details and bank account; dashboard only). Set the public business name and branding shown on the Checkout page, and turn on **customer email receipts** (Settings → Customer emails), since the shop sends the buyer no email of its own.
-2. **Resend:** ideally verify `jaitlinson.com` first (see above) so sale emails don't come from `onboarding@resend.dev`.
+2. **Resend:** nothing to do; `jaitlinson.com` is verified (see *Sale email*).
 3. **Live webhook endpoint:** run the `curl` from *Stripe webhook endpoint* above with the **live** secret key (`sk_live_…`). Keep the returned live `whsec_…`.
 4. **Secrets:** `npx firebase functions:secrets:set STRIPE_SECRET_KEY` (paste `sk_live_…`, or a restricted `rk_live_…` key with write access to Checkout Sessions and read access to PaymentIntents and Products), then `npx firebase functions:secrets:set STRIPE_WEBHOOK_SECRET` (paste the live `whsec_…`).
 5. **Deploy:** `npx firebase deploy --only functions`.

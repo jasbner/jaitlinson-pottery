@@ -101,7 +101,11 @@ export default function CartDrawer({ items, onRemove, onClose, onCheckout, busy,
             <div className="space-y-4 mb-6">
               {items.map((item) => (
                 <div key={item.id} className="flex items-center gap-3 pb-4 border-b">
-                  <img src={productImages(item)[0]} alt={item.name} className="w-16 h-16 object-cover rounded" />
+                  {productImages(item)[0] ? (
+                    <img src={productImages(item)[0]} alt={item.name} className="w-16 h-16 object-cover rounded" />
+                  ) : (
+                    <div className="w-16 h-16 rounded bg-stone-100" aria-hidden="true" />
+                  )}
                   <div className="flex-1">
                     <h3 className="text-sm font-medium text-stone-800">{item.name}</h3>
                     <p className="text-stone-600">{formatPrice(item.price)}</p>

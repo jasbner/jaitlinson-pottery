@@ -25,7 +25,8 @@
     "emulators": "firebase emulators:start --project demo-pottery",
     "seed": "node scripts/seed-emulator.mjs",
     "test:functions": "firebase emulators:exec --project demo-pottery --only firestore \"node --test --test-concurrency=1 'functions/test/**/*.test.js'\"",
-    "stripe:replay": "node functions/scripts/replay-stripe-event.js"
+    "stripe:replay": "node functions/scripts/replay-stripe-event.js",
+    "auth:domains": "node scripts/auth-domains.mjs"
   },
   "eslintConfig": {
     "extends": [

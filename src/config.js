@@ -3,6 +3,10 @@
 
 export const CONTACT_EMAIL = 'jasbner@gmail.com';
 
+// The only account that can use /admin. Keep in sync with firestore.rules, storage.rules
+// and functions/config.js (the rules are what actually enforce it).
+export const ADMIN_EMAIL = 'jasbner@gmail.com';
+
 export const DELIVERY = {
   ship: { label: 'Ship to me', detail: 'Contiguous US only', amount: 15 },
   pickup: { label: 'Local pickup', detail: "We'll email you to arrange a time", amount: 0 },

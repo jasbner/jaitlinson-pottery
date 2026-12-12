@@ -7,8 +7,9 @@ The site has three independently deployed parts:
 | Frontend | React app (Create React App) in `src/` + `public/` | Cloudflare Pages, project `jaitlinson-pottery` | Automatically on every push to GitHub |
 | Backend | Cloud Functions `createCheckout`, `releaseCheckout`, `stripeWebhook` in `functions/` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
 | Security rules | `firestore.rules`, `storage.rules` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
+| Sign-in | `auth` block in `firebase.json`, `scripts/auth-domains.mjs` | Firebase Auth, project `jaitlinson-pottery` | Manually with the Firebase CLI (rarely changes) |
 
-Product data lives in Firestore (collection `pottery-image`) in the same Firebase project and is edited directly in the Firebase console — no deploy needed. Sold pieces are marked automatically (`available: false`, `soldAt`, `orderId`) by the webhook; orders are recorded in the `orders` collection.
+Product data lives in Firestore (collection `pottery-image`) in the same Firebase project and is managed at **https://jaitlinson.com/admin** (see *Admin and sign-in*), no deploy needed. Sold pieces are marked automatically (`available: false`, `soldAt`, `orderId`) by the webhook; orders are recorded in the `orders` collection.
 
 ## Frontend (Cloudflare Pages)
 
@@ -160,6 +161,30 @@ Go-live checklist:
 7. Remember: **branch previews call the same deployed functions**, so after go-live a preview checkout charges real cards too. Local runs use the emulator and `functions/.secret.local`, so they stay in test mode as long as that file has a test key.
 
 To go back to test mode, set the test `STRIPE_SECRET_KEY` and the test endpoint's `STRIPE_WEBHOOK_SECRET`, then deploy functions.
+
+## Admin and sign-in
+
+`/admin` is where the owner adds, edits and removes pieces (with photos) and sees orders. It signs in **with Google** via Firebase Auth; only `jasbner@gmail.com` gets in. The page hides itself from other accounts, but what actually protects the data is the security rules below.
+
+- **Photos** are resized in the browser to at most 2000 px, saved as JPEG (which also strips GPS/location data), and uploaded to Storage under `products/{productId}/`. Up to 12 per piece; the first is the main photo, and the shop shows the second on hover.
+- **Deleting** a piece deletes its document and its uploaded photos. Orders keep their own copy of what was sold.
+- **Putting a sold piece back on sale** (tick *For sale*) clears its sale marker. If a piece sells while its edit form is open, saving is refused so the form can't undo the sale.
+- Photos from before the admin existed (the old `imageURL`/`imageURL2` fields, at the bucket root) are moved into the `images` list the first time the piece is saved; their files are left in Storage.
+
+### Setting up sign-in (one time, CLI only)
+
+```bash
+npx firebase deploy --only auth     # turns on Firebase Auth with Google sign-in (the auth block in firebase.json)
+npm run auth:domains                # allows sign-in on jaitlinson.com, www, jaitlinson-pottery.pages.dev, localhost
+```
+
+Sign-in only works on **authorized domains**, and Firebase doesn't allow wildcards, so a branch preview needs its own entry before you can sign in there:
+
+```bash
+npm run auth:domains -- my-branch   # allows https://my-branch.jaitlinson-pottery.pages.dev
+```
+
+The admin address appears in `firestore.rules`, `storage.rules`, `functions/config.js` and `src/config.js`. To change it, change all four, deploy rules and functions, and push.
 
 ## Security rules (Firestore + Storage)
 

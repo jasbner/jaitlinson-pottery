@@ -5,6 +5,7 @@ Source for https://jaitlinson.com — a small shop for one-of-a-kind pottery, bu
 - **Frontend** (`src/`, `public/`): deployed to Cloudflare Pages automatically on every push to `main`.
 - **Checkout functions** (`functions/`): deployed to Firebase manually.
 - **Security rules** (`firestore.rules`, `storage.rules`): deployed to Firebase manually.
+- **Admin** at `/admin`: sign in with Google as the shop owner to add, edit and remove pieces and see orders.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for how releases, rollbacks, and secrets work.
 
@@ -72,6 +73,8 @@ The piece shows **Sold**, the order appears in the Emulator UI (Firestore → `o
 
 **Against live data.** Plain `npm start` reads the **live** Firestore and calls the deployed functions, so be careful when testing anything that writes.
 
+**The admin page locally:** open http://localhost:3000/admin. Against the emulators, use **Sign in as (emulator)** with `jasbner@gmail.com` (no real Google account involved; any other address shows "Not authorized"). Uploaded photos go to the Storage emulator and vanish when it stops.
+
 Either way it opens at http://localhost:3000. The dev server reads `.env` and `.env.local` only at startup, so **restart it after editing them**.
 
 ### Testing checkout
@@ -86,6 +89,7 @@ Stripe is currently in **test mode**. Use card `4242 4242 4242 4242`, any future
 | `npm run test:rules` | Test `firestore.rules` and `storage.rules` against the emulators |
 | `npm run test:functions` | Test the checkout and webhook functions against the Firestore emulator |
 | `npm run stripe:replay -- cs_test_…` | Send a Stripe test event for that session to the local webhook |
+| `npm run auth:domains [-- branch]` | Allow Google sign-in on the site's domains (and a branch preview) |
 | `npm run emulators` | Start the local Firebase emulators (project `demo-pottery`) |
 | `npm run seed` | Add sample products to the running Firestore emulator |
 | `npm run build` | Production build into `build/` (what Cloudflare runs) |

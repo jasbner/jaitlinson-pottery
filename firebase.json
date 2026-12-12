@@ -5,6 +5,17 @@
   "storage": {
     "rules": "storage.rules"
   },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Jaitlinson Pottery",
+        "supportEmail": "jasbner@gmail.com",
+        "authorizedRedirectUris": [
+          "https://jaitlinson-pottery.firebaseapp.com/__/auth/handler"
+        ]
+      }
+    }
+  },
   "functions": [
     {
       "source": "functions",
@@ -20,11 +31,22 @@
     }
   ],
   "emulators": {
-    "auth": { "port": 9099 },
-    "firestore": { "port": 8080 },
-    "storage": { "port": 9199 },
-    "functions": { "port": 5001 },
-    "ui": { "enabled": true, "port": 4000 },
+    "auth": {
+      "port": 9099
+    },
+    "firestore": {
+      "port": 8080
+    },
+    "storage": {
+      "port": 9199
+    },
+    "functions": {
+      "port": 5001
+    },
+    "ui": {
+      "enabled": true,
+      "port": 4000
+    },
     "singleProjectMode": true
   }
 }

@@ -32,6 +32,12 @@ const fetchPotteryFromFirebase = async () => {
   }));
 };
 
+const millis = (ts) => (ts && typeof ts.toMillis === 'function' ? ts.toMillis() : 0);
+
+// Pieces for sale first, then sold ones; newest first within each group.
+const shopOrder = (a, b) =>
+  Number(Boolean(b.available)) - Number(Boolean(a.available)) || millis(b.createdAt) - millis(a.createdAt);
+
 const listNames = (names) =>
   names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
@@ -208,17 +214,28 @@ export default function Home() {
 
         {pottery.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {pottery.map((item) => {
+            {[...pottery].sort(shopOrder).map((item) => {
               const inCart = cartIds.includes(item.id);
               const onHold = item.available && !inCart && isOnHold(item);
+              const [photo, secondPhoto] = productImages(item);
               return (
-                <div key={item.id} className="bg-white rounded-lg shadow-sm overflow-hidden hover:shadow-md transition">
-                  <div className="aspect-square overflow-hidden bg-stone-100">
-                    <img
-                      src={productImages(item)[0]}
-                      alt={item.name}
-                      className="w-full h-full object-cover hover:scale-105 transition duration-300"
-                    />
+                <div key={item.id} className="group bg-white rounded-lg shadow-sm overflow-hidden hover:shadow-md transition">
+                  <div className="relative aspect-square overflow-hidden bg-stone-100">
+                    {photo && (
+                      <img
+                        src={photo}
+                        alt={item.name}
+                        className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                      />
+                    )}
+                    {secondPhoto && (
+                      <img
+                        src={secondPhoto}
+                        alt=""
+                        loading="lazy"
+                        className="absolute inset-0 w-full h-full object-cover opacity-0 group-hover:opacity-100 group-hover:scale-105 transition duration-300"
+                      />
+                    )}
                   </div>
                   <div className="p-4">
                     <h3 className="text-lg font-medium text-stone-800 mb-1">{item.name}</h3>

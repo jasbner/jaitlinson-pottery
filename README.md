@@ -79,7 +79,7 @@ Either way it opens at http://localhost:3000. The dev server reads `.env` and `.
 
 ### Testing checkout
 
-Stripe is currently in **test mode**. Use card `4242 4242 4242 4242`, any future expiry date, any CVC and any ZIP — no real charge is made. Shipping is only offered to the contiguous US; pick local pickup to skip the address.
+**jaitlinson.com and every branch preview take real payments** (they share the live backend). Test checkout **locally** against the emulators instead: `functions/.secret.local` holds a test key, so there you can use card `4242 4242 4242 4242`, any future expiry date, any CVC and any ZIP, and no real charge is made. Shipping is only offered to the contiguous US; pick local pickup to skip the address.
 
 ## Other commands
 

@@ -156,7 +156,14 @@ The webhook sends each sale to `ADMIN_EMAIL` (jasbner@gmail.com) from `EMAIL_FRO
 
 ## Stripe: test mode vs. live
 
-**As of December 2026 everything uses Stripe test mode**, so checkout on jaitlinson.com cannot take real payments. Because the frontend has no Stripe key, switching to live is a backend-only change. Do it only when the owner says so.
+**Live since 12 December 2026.** Checkout on jaitlinson.com takes real payments.
+
+| | Live (deployed) | Test (local only) |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | version 2: restricted key `rk_live_…` named *jaitlinson-functions* (Checkout Sessions, Products and Prices: write; PaymentIntents: read; Webhook Endpoints: write). It cannot refund or move money: do refunds in the Stripe dashboard. | version 1 (`sk_test_…`), kept for switching back; also in `functions/.secret.local` |
+| `STRIPE_WEBHOOK_SECRET` | version 2, for live endpoint `we_1Uluk52Ml4aUgA9jQoppdpzA` | version 1, for test endpoint `we_1UltLhRyrc5d48QosFWCWiNe` (**disabled**) |
+
+The checklist below is how it was switched; keep it for reference, or for a new Stripe account.
 
 Go-live checklist:
 
@@ -168,7 +175,7 @@ Go-live checklist:
 6. **Test with a real card:** buy a cheap piece on jaitlinson.com. Check that the email arrives (no [TEST] prefix), the piece shows **Sold**, and `orders/{sessionId}` has `livemode: true`. Refund it in the Stripe dashboard and re-list the piece (set `available: true` and delete `soldAt` and `orderId`).
 7. Remember: **branch previews call the same deployed functions**, so after go-live a preview checkout charges real cards too. Local runs use the emulator and `functions/.secret.local`, so they stay in test mode as long as that file has a test key.
 
-To go back to test mode, set the test `STRIPE_SECRET_KEY` and the test endpoint's `STRIPE_WEBHOOK_SECRET`, then deploy functions.
+To go back to test mode: re-enable the test endpoint (`curl https://api.stripe.com/v1/webhook_endpoints/we_1UltLhRyrc5d48QosFWCWiNe -u "$TEST_SK:" -d disabled=false`), set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` back to their test values (`npx firebase functions:secrets:set …`; when it offers to destroy stale versions, answer **No**), then deploy functions.
 
 ## Admin and sign-in
 

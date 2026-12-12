@@ -28,6 +28,11 @@ export const firebaseConfig = useEmulators
       measurementId: process.env.REACT_APP_FIREBASE_MEASUREMENT_ID,
     };
 
+// CRA inlines REACT_APP_* at build time. Without them (no .env.local, or a Cloudflare
+// environment with no variables) Firestore would quietly retry against project
+// "undefined" forever, so callers check this and show an error instead.
+export const missingConfig = !firebaseConfig.projectId;
+
 export const app = initializeApp(firebaseConfig);
 
 export const db = getFirestore(app);

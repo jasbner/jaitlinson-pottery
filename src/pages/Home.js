@@ -1,9 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { ShoppingCart, Plus, X } from 'lucide-react';
 import { collection, getDocs } from 'firebase/firestore';
-import { db, functionsBaseUrl } from '../firebase';
+import { db, functionsBaseUrl, missingConfig } from '../firebase';
+
+const NO_ITEMS = 'No pottery items found in database';
 
 const fetchPotteryFromFirebase = async () => {
+  if (missingConfig) {
+    throw new Error('This build has no Firebase settings (REACT_APP_FIREBASE_*), so products cannot load.');
+  }
   const snapshot = await getDocs(collection(db, 'pottery-image'));
   return snapshot.docs.map(doc => ({
     id: doc.id,
@@ -44,7 +49,7 @@ export default function Home() {
       try {
         const items = await fetchPotteryFromFirebase();
         if (items.length === 0) {
-          setError('No pottery items found in database');
+          setError(NO_ITEMS);
         } else {
           setPottery(items);
           setError(null);
@@ -203,9 +208,11 @@ export default function Home() {
         {error && (
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 mb-8">
             <h3 className="font-medium text-yellow-900 mb-2">⚠️ {error}</h3>
-            <p className="text-sm text-yellow-800">
-              Make sure you've added pottery items to your "pottery-image" collection in Firestore.
-            </p>
+            {error === NO_ITEMS && (
+              <p className="text-sm text-yellow-800">
+                Make sure you've added pottery items to your "pottery-image" collection in Firestore.
+              </p>
+            )}
           </div>
         )}
 

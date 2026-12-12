@@ -84,7 +84,6 @@ Known limitation: anyone can place holds without paying (a hold lasts 40 minutes
 | `createCheckout` | the shop (CORS: jaitlinson.com, www, `*.jaitlinson-pottery.pages.dev`, localhost) | holds pieces, creates the Stripe Checkout Session |
 | `releaseCheckout` | the Cancel page | expires an open session and frees its hold |
 | `stripeWebhook` | Stripe | marks pieces sold, records the order, sends the sale email |
-| `createCheckoutSession` | the old frontend | **deprecated**: delete it once the new frontend is live (`npx firebase functions:delete createCheckoutSession`) |
 
 Deploy manually from a machine logged in to Firebase. The Firebase CLI is a dev dependency of this repo, so run it with `npx` from the repo root:
 

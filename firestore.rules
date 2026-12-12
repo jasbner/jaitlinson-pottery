@@ -1,0 +1,41 @@
+rules_version = '2';
+
+// Deployed with: npx firebase deploy --only firestore:rules
+// Tested with:   npm run test:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // The shop's only admin. Keep in sync with storage.rules,
+    // functions/config.js and src/config.js.
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'jasbner@gmail.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    function validProduct(d) {
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 200
+        && d.price is number && d.price > 0 && d.price < 100000
+        && d.available is bool
+        && (!('description' in d) || (d.description is string && d.description.size() <= 5000))
+        && (!('images' in d) || (d.images is list && d.images.size() <= 12));
+    }
+
+    // Products: anyone can browse; only the admin can change them.
+    // Cloud Functions (Admin SDK) bypass these rules to set holds and mark pieces sold.
+    match /pottery-image/{productId} {
+      allow read: if true;
+      allow create, update: if isAdmin() && validProduct(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // Orders are written only by the Stripe webhook function.
+    match /orders/{orderId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    // Everything else is closed.
+  }
+}

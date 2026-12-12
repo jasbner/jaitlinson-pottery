@@ -1,0 +1,28 @@
+rules_version = '2';
+
+// Deployed with: npx firebase deploy --only storage
+// Tested with:   npm run test:rules
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // The shop's only admin. Keep in sync with firestore.rules,
+    // functions/config.js and src/config.js.
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email == 'jasbner@gmail.com'
+        && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    // Product photos: public to view; only the admin can upload (images under 10 MB) or delete.
+    match /products/{allPaths=**} {
+      allow read: if true;
+      allow create, update: if isAdmin()
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('image/.*');
+      allow delete: if isAdmin();
+    }
+
+    // Everything else is closed.
+  }
+}

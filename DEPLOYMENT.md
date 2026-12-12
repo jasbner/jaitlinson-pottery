@@ -1,11 +1,12 @@
 # Deployment
 
-The site has two independently deployed parts:
+The site has three independently deployed parts:
 
 | Part | What | Hosted on | How it deploys |
 |------|------|-----------|----------------|
 | Frontend | React app (Create React App) in `src/` + `public/` | Cloudflare Pages, project `jaitlinson-pottery` | Automatically on every push to GitHub |
 | Backend | `createCheckoutSession` Cloud Function in `functions/` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
+| Security rules | `firestore.rules`, `storage.rules` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
 
 Product data lives in Firestore (collection `pottery-image`) in the same Firebase project and is edited directly in the Firebase console — no deploy needed.
 
@@ -71,15 +72,16 @@ The publishable key and secret key must be the same mode — a mismatched pair m
 `functions/index.js` defines one HTTPS function, `createCheckoutSession` (Node 24, region `us-central1`), which the frontend calls at
 `https://us-central1-<projectId>.cloudfunctions.net/createCheckoutSession`.
 
-Deploy manually from a machine logged in to Firebase:
+Deploy manually from a machine logged in to Firebase. The Firebase CLI is a dev dependency of this repo, so run it with `npx` from the repo root:
 
 ```bash
-npm install -g firebase-tools   # once
-firebase login                  # once
-cd functions
-npm install
-firebase deploy --only functions
+npm ci                          # once, installs the CLI
+npx firebase login              # once
+(cd functions && npm ci)
+npx firebase deploy --only functions
 ```
+
+(The `firebase …` commands elsewhere in this file work the same way as `npx firebase …`.)
 
 The Stripe secret key is stored in Google Secret Manager, not in the repo:
 
@@ -89,6 +91,30 @@ firebase deploy --only functions   # redeploy to pick up a new secret value
 ```
 
 Logs: `firebase functions:log` or the Firebase console.
+
+## Security rules (Firestore + Storage)
+
+`firestore.rules` and `storage.rules` control what browsers can do directly; Cloud Functions use the Admin SDK and bypass them.
+
+- **Products** (`pottery-image`) and **product photos** (Storage `products/…`): anyone can read; only the admin can create, change or delete. Photo uploads must be images under 10 MB.
+- **Orders** (`orders`): only the admin can read; only Cloud Functions write.
+- **Everything else**: closed.
+
+"The admin" means a user signed in **with Google** as `jasbner@gmail.com` (verified email). That address is written in both rules files; change both together.
+
+Test locally (starts the emulators under the offline project `demo-pottery`, needs Java 21+):
+
+```bash
+npm run test:rules
+```
+
+Deploy (Cloud Storage must be enabled in the Firebase console first: *Build → Storage → Get started*):
+
+```bash
+npx firebase deploy --only firestore:rules,storage
+```
+
+Rules take effect within a minute. To roll back, deploy an earlier version of the files, or use *Firestore → Rules* / *Storage → Rules* in the console, which keeps a history.
 
 ## Checking what's live
 

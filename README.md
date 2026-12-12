@@ -4,6 +4,7 @@ Source for https://jaitlinson.com — a small shop built with React (Create Reac
 
 - **Frontend** (`src/`, `public/`): deployed to Cloudflare Pages automatically on every push to `main`.
 - **Checkout function** (`functions/`): deployed to Firebase manually.
+- **Security rules** (`firestore.rules`, `storage.rules`): deployed to Firebase manually.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for how releases, rollbacks, and secrets work.
 
@@ -17,7 +18,11 @@ Node 22 or newer. On Ubuntu:
 sudo apt install npm
 ```
 
-(`functions/` declares Node 24, which only matters if you run the functions locally with the Firebase emulator — use [nvm](https://github.com/nvm-sh/nvm) for that.)
+(`functions/` declares Node 24. The Functions emulator runs them on your local Node with a warning; that's fine for testing.)
+
+The Firebase emulators also need **Java 21 or newer** (`sudo apt install openjdk-21-jre-headless`).
+
+The Firebase CLI is a dev dependency, so after `npm ci` run it as `npx firebase …` — no global install needed.
 
 ### 2. Install dependencies
 
@@ -38,13 +43,21 @@ Fill in the values from Cloudflare → Workers & Pages → `jaitlinson-pottery` 
 
 ### 4. Run it
 
+There are two ways to run the site locally.
+
+**Against local emulators (use this for anything that writes data).** The app talks to the Firebase Emulator Suite under the offline project `demo-pottery`, so it can never touch live data:
+
 ```bash
-npm start
+npm run emulators            # terminal 1: Firestore, Auth, Storage, Functions + UI at http://localhost:4000
+npm run seed                 # terminal 2, once per emulator start: adds two sample products
+REACT_APP_USE_EMULATORS=true npm start   # terminal 2
 ```
 
-Opens at http://localhost:3000. The dev server reads `.env.local` only at startup, so **restart it after editing that file**.
+(Or put `REACT_APP_USE_EMULATORS=true` in `.env.local`.) Emulator data is wiped when the emulators stop.
 
-Local runs use the **live** Firestore data and the deployed checkout function, so be careful when testing anything that writes.
+**Against live data.** Plain `npm start` with `.env.local` filled in reads the **live** Firestore and calls the deployed functions, so be careful when testing anything that writes.
+
+Either way it opens at http://localhost:3000. The dev server reads `.env.local` only at startup, so **restart it after editing that file**.
 
 ### Testing checkout
 
@@ -55,4 +68,7 @@ Stripe is currently in **test mode**. Use card `4242 4242 4242 4242`, any future
 | Command | What it does |
 |---------|--------------|
 | `npm test` | Run tests in watch mode |
+| `npm run test:rules` | Test `firestore.rules` and `storage.rules` against the emulators |
+| `npm run emulators` | Start the local Firebase emulators (project `demo-pottery`) |
+| `npm run seed` | Add sample products to the running Firestore emulator |
 | `npm run build` | Production build into `build/` (what Cloudflare runs) |

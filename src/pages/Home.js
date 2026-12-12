@@ -1,63 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { ShoppingCart, Plus, X } from 'lucide-react';
-
-// Firebase configuration
-const firebaseConfig = {
-  apiKey: process.env.REACT_APP_FIREBASE_API_KEY,
-  authDomain: process.env.REACT_APP_FIREBASE_AUTH_DOMAIN,
-  projectId: process.env.REACT_APP_FIREBASE_PROJECT_ID,
-  storageBucket: process.env.REACT_APP_FIREBASE_STORAGE_BUCKET,
-  messagingSenderId: process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID,
-  appId: process.env.REACT_APP_FIREBASE_APP_ID,
-  measurementId: process.env.REACT_APP_FIREBASE_MEASUREMENT_ID
-};
-
-let firebaseApp = null;
-let firestore = null;
-
-const initFirebase = async () => {
-  if (firebaseApp) return firestore;
-  
-  try {
-    await new Promise((resolve, reject) => {
-      const script1 = document.createElement('script');
-      script1.src = 'https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.0/firebase-app-compat.min.js';
-      script1.onload = () => {
-        const script2 = document.createElement('script');
-        script2.src = 'https://cdnjs.cloudflare.com/ajax/libs/firebase/9.22.0/firebase-firestore-compat.min.js';
-        script2.onload = resolve;
-        script2.onerror = reject;
-        document.head.appendChild(script2);
-      };
-      script1.onerror = reject;
-      document.head.appendChild(script1);
-    });
-
-    firebaseApp = window.firebase.initializeApp(firebaseConfig);
-    firestore = firebaseApp.firestore();
-    return firestore;
-  } catch (error) {
-    console.error('Firebase initialization error:', error);
-    return null;
-  }
-};
+import { collection, getDocs } from 'firebase/firestore';
+import { db, functionsBaseUrl } from '../firebase';
 
 const fetchPotteryFromFirebase = async () => {
-  try {
-    const db = await initFirebase();
-    if (!db) throw new Error('Failed to initialize Firebase');
-    
-    const snapshot = await db.collection('pottery-image').get();
-    const items = snapshot.docs.map(doc => ({
-      id: doc.id,
-      ...doc.data()
-    }));
-    
-    return items;
-  } catch (error) {
-    console.error('Error fetching pottery:', error);
-    throw error;
-  }
+  const snapshot = await getDocs(collection(db, 'pottery-image'));
+  return snapshot.docs.map(doc => ({
+    id: doc.id,
+    ...doc.data()
+  }));
 };
 
 export default function Home() {
@@ -124,7 +75,7 @@ export default function Home() {
 
     try {
       const response = await fetch(
-        `https://us-central1-${firebaseConfig.projectId}.cloudfunctions.net/createCheckoutSession`,
+        `${functionsBaseUrl}/createCheckoutSession`,
         {
           method: 'POST',
           headers: {
@@ -164,15 +115,13 @@ export default function Home() {
   if (loading) {
     return (
       <div className="min-h-screen bg-stone-50 flex items-center justify-center">
-        <div className="text-stone-600">Loading pottery from Firebase...</div>
+        <div className="text-stone-600">Loading pottery...</div>
       </div>
     );
   }
 
   return (
     <div className="min-h-screen bg-stone-50">
-      <script src="https://js.stripe.com/v3/"></script>
-
       <header className="bg-white shadow-sm sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
           <h1 className="text-2xl font-serif text-stone-800">Artisan Pottery</h1>

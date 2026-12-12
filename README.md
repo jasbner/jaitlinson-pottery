@@ -39,7 +39,7 @@ cp .env.example .env.local
 
 Fill in the values from Cloudflare → Workers & Pages → `jaitlinson-pottery` → **Settings → Variables and Secrets**. These are public browser settings (Firebase web config and the Stripe *publishable* key), not secrets. `.env.local` is gitignored.
 
-> If the page says **"This build has no Firebase settings"**, `.env.local` is missing or incomplete, or the dev server was started before you filled it in.
+> If the page says **"This build has no Firebase settings"**, `.env.local` is missing or incomplete, or the dev server was started before you filled it in. (Production builds show visitors "The shop is temporarily unavailable" instead and log the detail to the browser console.)
 
 ### 4. Run it
 

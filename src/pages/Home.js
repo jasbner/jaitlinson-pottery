@@ -7,7 +7,10 @@ const NO_ITEMS = 'No pottery items found in database';
 
 const fetchPotteryFromFirebase = async () => {
   if (missingConfig) {
-    throw new Error('This build has no Firebase settings (REACT_APP_FIREBASE_*), so products cannot load.');
+    console.error('This build has no Firebase settings (REACT_APP_FIREBASE_* were not set at build time).');
+    throw new Error(process.env.NODE_ENV === 'development'
+      ? 'This build has no Firebase settings (REACT_APP_FIREBASE_*), so products cannot load.'
+      : 'The shop is temporarily unavailable. Please try again later.');
   }
   const snapshot = await getDocs(collection(db, 'pottery-image'));
   return snapshot.docs.map(doc => ({

@@ -53,7 +53,7 @@ export default function ProductList() {
   return (
     <div>
       <div className="flex justify-between items-center mb-4">
-        <h1 className="text-2xl font-serif text-stone-800">Products</h1>
+        <h1 className="text-2xl font-display text-stone-800">Products</h1>
         <Link to="/admin/new" className="bg-stone-800 text-white px-4 py-2 rounded-lg hover:bg-stone-700 flex items-center gap-2">
           <Plus className="w-4 h-4" /> Add a piece
         </Link>

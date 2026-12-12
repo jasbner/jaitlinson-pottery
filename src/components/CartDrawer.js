@@ -88,7 +88,7 @@ export default function CartDrawer({ items, onRemove, onClose, onCheckout, busy,
         aria-label="Your cart"
       >
         <div className="flex justify-between items-center mb-6">
-          <h2 className="text-xl font-serif text-stone-800">Your Cart</h2>
+          <h2 className="text-xl font-display text-stone-800">Your Cart</h2>
           <button onClick={onClose} aria-label="Close cart">
             <X className="w-6 h-6 text-stone-600" />
           </button>

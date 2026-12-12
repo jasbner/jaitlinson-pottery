@@ -21,7 +21,7 @@ export default function Success() {
           <CheckCircle className="w-20 h-20 text-green-600" />
         </div>
         
-        <h1 className="text-3xl font-serif text-stone-800 mb-4">
+        <h1 className="text-3xl font-display text-stone-800 mb-4">
           Thank You for Your Order!
         </h1>
         

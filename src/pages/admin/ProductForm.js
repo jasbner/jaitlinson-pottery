@@ -133,7 +133,7 @@ export default function ProductForm() {
 
   return (
     <form onSubmit={submit} className="bg-white rounded-lg shadow-sm p-6 space-y-5 max-w-2xl" noValidate>
-      <h1 className="text-2xl font-serif text-stone-800">{isNew ? 'Add a piece' : 'Edit piece'}</h1>
+      <h1 className="text-2xl font-display text-stone-800">{isNew ? 'Add a piece' : 'Edit piece'}</h1>
 
       <label className="block text-sm text-stone-700">
         <span className="block mb-1">Name</span>

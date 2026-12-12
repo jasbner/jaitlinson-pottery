@@ -28,7 +28,7 @@ export default function Orders() {
 
   return (
     <div>
-      <h1 className="text-2xl font-serif text-stone-800 mb-4">Orders</h1>
+      <h1 className="text-2xl font-display text-stone-800 mb-4">Orders</h1>
       {error && <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded p-3" role="alert">{error}</p>}
       {orders === null && !error && <p className="text-stone-600">Loading…</p>}
       {orders && orders.length === 0 && <p className="text-stone-600">No orders yet.</p>}

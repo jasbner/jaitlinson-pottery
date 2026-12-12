@@ -25,7 +25,7 @@ export default function Cancel() {
           <XCircle className="w-20 h-20 text-amber-600" />
         </div>
 
-        <h1 className="text-3xl font-serif text-stone-800 mb-4">
+        <h1 className="text-3xl font-display text-stone-800 mb-4">
           Checkout Cancelled
         </h1>
 

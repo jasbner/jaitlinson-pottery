@@ -32,7 +32,7 @@ function SignIn({ error, onSignIn, busy }) {
   return (
     <div className="min-h-screen bg-stone-50 flex items-center justify-center p-4">
       <div className="max-w-sm w-full bg-white rounded-lg shadow p-8 text-center">
-        <h1 className="text-2xl font-serif text-stone-800 mb-2">Shop admin</h1>
+        <h1 className="text-2xl font-display text-stone-800 mb-2">Shop admin</h1>
         <p className="text-sm text-stone-600 mb-6">Sign in with the shop's Google account.</p>
         {error && <p className="mb-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded p-3" role="alert">{error}</p>}
         <button
@@ -65,7 +65,7 @@ function NotAuthorized({ user }) {
   return (
     <div className="min-h-screen bg-stone-50 flex items-center justify-center p-4">
       <div className="max-w-sm w-full bg-white rounded-lg shadow p-8 text-center">
-        <h1 className="text-2xl font-serif text-stone-800 mb-2">Not authorized</h1>
+        <h1 className="text-2xl font-display text-stone-800 mb-2">Not authorized</h1>
         <p className="text-sm text-stone-600 mb-6">
           {user.email || 'This account'} can't manage the shop. Sign in with {ADMIN_EMAIL}.
         </p>
@@ -123,7 +123,7 @@ export default function AdminPage() {
       <header className="bg-white shadow-sm">
         <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center gap-2 justify-between">
           <nav className="flex items-center gap-1">
-            <span className="font-serif text-lg text-stone-800 mr-3">Shop admin</span>
+            <span className="font-display text-lg text-stone-800 mr-3">Shop admin</span>
             <NavLink to="/admin" end className={navClass}>Products</NavLink>
             <NavLink to="/admin/orders" className={navClass}>Orders</NavLink>
           </nav>

@@ -5,6 +5,7 @@ import {
   getProduct, newProductRef, photosOf, productProblem, productRef, saveProduct,
 } from '../../admin/products';
 import { MAX_PHOTOS, deletePhotos, resizePhoto, uploadPhoto } from '../../admin/photos';
+import { isOnHold } from '../../lib/shop';
 
 const inputClass =
   'w-full border border-stone-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-stone-400';
@@ -26,6 +27,7 @@ export default function ProductForm() {
   const [photos, setPhotos] = useState([]);
   const [removed, setRemoved] = useState([]); // saved photos to delete from Storage after saving
   const [loadedOrderId, setLoadedOrderId] = useState(null);
+  const [heldNow, setHeldNow] = useState(false);
   const [preparing, setPreparing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
@@ -44,6 +46,7 @@ export default function ProductForm() {
         setPrice(typeof p.price === 'number' ? String(p.price) : '');
         setAvailable(p.available === true);
         setLoadedOrderId(p.orderId || null);
+        setHeldNow(p.available === true && isOnHold(p));
         setPhotos(photosOf(p).map((ph) => ({ ...ph, key: key() })));
       })
       .catch((err) => !cancelled && setError(`Could not load this piece: ${err.message}`))
@@ -152,6 +155,11 @@ export default function ProductForm() {
         For sale (shown with an Add to Cart button)
         {loadedOrderId && !available && <span className="text-stone-500">: sold; tick to put it back on sale</span>}
       </label>
+      {heldNow && (
+        <p className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">
+          Someone is paying for this piece right now. If you take it off sale and they finish paying, you'll need to refund them.
+        </p>
+      )}
 
       <fieldset>
         <legend className="text-sm text-stone-700 mb-2">Photos (the first one is the main photo)</legend>

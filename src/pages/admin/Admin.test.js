@@ -56,6 +56,8 @@ function renderAt(path) {
   );
 }
 
+afterEach(() => jest.restoreAllMocks());
+
 beforeEach(() => {
   mockCurrentUser = null;
   mockSignIn.mockReset().mockResolvedValue({});
@@ -110,7 +112,6 @@ test('adding a piece checks the price and saves trimmed values', async () => {
   expect(ref).toEqual({ id: 'new1' });
   expect(values).toEqual({ name: '  Speckled cup ', description: '', price: '12.50', available: true, images: [] });
   expect(opts).toEqual({ isNew: true, loadedOrderId: null });
-  window.confirm.mockRestore();
 });
 
 test('editing a sold piece keeps its order ID so a sale during editing is detected', async () => {
@@ -146,4 +147,14 @@ describe('product helpers', () => {
     const result = productProblem(input);
     if (expected) expect(result).toMatch(expected); else expect(result).toBeNull();
   });
+});
+
+test('deleting a piece that is mid-checkout warns about a refund', async () => {
+  mockCurrentUser = admin;
+  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false);
+  renderAt('/admin');
+  userEvent.click(await screen.findByRole('button', { name: 'Delete Mug' }));
+  expect(confirm.mock.calls[0][0]).toMatch(/paying for this piece right now/);
+  userEvent.click(screen.getByRole('button', { name: 'Delete Blue bowl' }));
+  expect(confirm.mock.calls[1][0]).not.toMatch(/paying/);
 });

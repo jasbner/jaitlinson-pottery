@@ -35,7 +35,10 @@ export default function ProductList() {
   useEffect(() => { load(); }, [load]);
 
   const remove = async (p) => {
-    if (!window.confirm(`Delete "${p.name}" and its photos? This can't be undone. (Past orders keep their own record.)`)) return;
+    const held = isOnHold(p)
+      ? '\n\nSomeone is paying for this piece right now. If they finish, you will have to refund them.'
+      : '';
+    if (!window.confirm(`Delete "${p.name}" and its photos? This can't be undone. (Past orders keep their own record.)${held}`)) return;
     try {
       await deleteProduct(p.id);
       await deletePhotos(photosOf(p));

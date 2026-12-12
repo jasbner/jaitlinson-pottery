@@ -1,6 +1,6 @@
 // /admin: the shop owner's pages. Loaded on demand (see App.js), so shoppers never download it.
 import React, { useEffect, useState } from 'react';
-import { NavLink, Route, Routes } from 'react-router-dom';
+import { NavLink, Route, Routes, useParams } from 'react-router-dom';
 import { GoogleAuthProvider, onAuthStateChanged, signInWithCredential, signInWithPopup, signOut } from 'firebase/auth';
 import { auth, googleProvider } from '../../admin/firebase';
 import { isAdminUser } from '../../admin/access';
@@ -9,6 +9,12 @@ import { ADMIN_EMAIL } from '../../config';
 import ProductList from './ProductList';
 import ProductForm from './ProductForm';
 import Orders from './Orders';
+
+// A fresh form per piece, so state never carries over from one piece (or "new") to another.
+function EditProduct() {
+  const { id } = useParams();
+  return <ProductForm key={id} />;
+}
 
 const navClass = ({ isActive }) =>
   `px-3 py-2 rounded-md text-sm ${isActive ? 'bg-stone-800 text-white' : 'text-stone-700 hover:bg-stone-100'}`;
@@ -131,8 +137,8 @@ export default function AdminPage() {
       <main className="max-w-5xl mx-auto px-4 py-6">
         <Routes>
           <Route index element={<ProductList />} />
-          <Route path="new" element={<ProductForm />} />
-          <Route path="edit/:id" element={<ProductForm />} />
+          <Route path="new" element={<ProductForm key="new" />} />
+          <Route path="edit/:id" element={<EditProduct />} />
           <Route path="orders" element={<Orders />} />
           <Route path="*" element={<p className="text-stone-600">Page not found.</p>} />
         </Routes>

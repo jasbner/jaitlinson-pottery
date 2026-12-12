@@ -161,7 +161,10 @@ export default function Home() {
     <div className="min-h-screen bg-stone-50">
       <header className="bg-white shadow-sm sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
-          <h1 className="text-2xl font-serif text-stone-800">Jaitlinson Pottery</h1>
+          <h1 className="flex items-center gap-3 text-2xl font-serif text-stone-800">
+            <img src="/logo-mark.png" alt="" width="32" height="32" className="w-8 h-8" />
+            Jaitlinson Pottery
+          </h1>
           <button
             onClick={() => setShowCart(!showCart)}
             className="relative p-2 hover:bg-stone-100 rounded-lg transition"

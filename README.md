@@ -90,6 +90,7 @@ Stripe is currently in **test mode**. Use card `4242 4242 4242 4242`, any future
 | `npm run test:functions` | Test the checkout and webhook functions against the Firestore emulator |
 | `npm run stripe:replay -- cs_test_…` | Send a Stripe test event for that session to the local webhook |
 | `npm run auth:domains [-- branch]` | Allow Google sign-in on the site's domains (and a branch preview) |
+| `python3 scripts/make-icons.py` | Rebuild the tab, phone and header icons from `design/logo-source.png` (needs Pillow) |
 | `npm run emulators` | Start the local Firebase emulators (project `demo-pottery`) |
 | `npm run seed` | Add sample products to the running Firestore emulator |
 | `npm run build` | Production build into `build/` (what Cloudflare runs) |

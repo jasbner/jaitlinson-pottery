@@ -1,3 +1,9 @@
+# Jaitlinson Pottery
+
+Source for https://jaitlinson.com. The frontend deploys to Cloudflare Pages on every push to `main`; the Stripe checkout function deploys to Firebase manually. See [DEPLOYMENT.md](DEPLOYMENT.md).
+
+---
+
 # Getting Started with Create React App
 
 This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).

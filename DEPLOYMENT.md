@@ -160,7 +160,7 @@ The webhook sends each sale to `ADMIN_EMAIL` (jasbner@gmail.com) from `EMAIL_FRO
 
 | | Live (deployed) | Test (local only) |
 |---|---|---|
-| `STRIPE_SECRET_KEY` | version 2: restricted key `rk_live_…` named *jaitlinson-functions* (Checkout Sessions, Products and Prices: write; PaymentIntents: read; Webhook Endpoints: write). It cannot refund or move money: do refunds in the Stripe dashboard. | version 1 (`sk_test_…`), kept for switching back; also in `functions/.secret.local` |
+| `STRIPE_SECRET_KEY` | version 2: restricted key `rk_live_…` named *jaitlinson-functions* (Checkout Sessions, Products, and Prices where listed: write; PaymentIntents: read; Webhook Endpoints: write). It cannot refund or move money: do refunds in the Stripe dashboard. | version 1 (`sk_test_…`), kept for switching back; also in `functions/.secret.local` |
 | `STRIPE_WEBHOOK_SECRET` | version 2, for live endpoint `we_1Uluk52Ml4aUgA9jQoppdpzA` | version 1, for test endpoint `we_1UltLhRyrc5d48QosFWCWiNe` (**disabled**) |
 
 The checklist below is how it was switched; keep it for reference, or for a new Stripe account.
@@ -169,8 +169,19 @@ Go-live checklist:
 
 1. **Activate the Stripe account** (business details and bank account; dashboard only). Set the public business name and branding shown on the Checkout page, and turn on **customer email receipts** (Settings → Customer emails), since the shop sends the buyer no email of its own.
 2. **Resend:** nothing to do; `jaitlinson.com` is verified (see *Sale email*).
-3. **Live webhook endpoint:** run the `curl` from *Stripe webhook endpoint* above with the **live** secret key (`sk_live_…`). Keep the returned live `whsec_…`.
-4. **Secrets:** `npx firebase functions:secrets:set STRIPE_SECRET_KEY` (paste `sk_live_…`, or a restricted `rk_live_…` key with write access to Checkout Sessions and read access to PaymentIntents and Products), then `npx firebase functions:secrets:set STRIPE_WEBHOOK_SECRET` (paste the live `whsec_…`).
+3. **Live key:** in Stripe (test mode off) → *Developers → API keys* → create a key with **Custom permissions**: Checkout Sessions, Products (and Prices, where listed) **Write**; PaymentIntents **Read**; Webhook Endpoints **Write**; everything else None. Then `npx firebase functions:secrets:set STRIPE_SECRET_KEY` and paste the `rk_live_…` key. If it offers to destroy stale versions, answer **No** (that would delete the test key). Nothing changes until the deploy.
+4. **Live webhook endpoint:** create it with that key and pipe its secret straight into Firebase, so it is never printed:
+   ```bash
+   SK=$(gcloud secrets versions access latest --secret STRIPE_SECRET_KEY --project jaitlinson-pottery)
+   curl -s https://api.stripe.com/v1/webhook_endpoints -u "$SK:" \
+     -d url=https://us-central1-jaitlinson-pottery.cloudfunctions.net/stripeWebhook \
+     -d "enabled_events[]=checkout.session.completed" \
+     -d "enabled_events[]=checkout.session.async_payment_succeeded" \
+     -d "enabled_events[]=checkout.session.expired" \
+     -d description="jaitlinson.com orders (live)" \
+     | python3 -c "import json,sys; sys.stdout.write(json.load(sys.stdin)['secret'])" \
+     | npx firebase functions:secrets:set STRIPE_WEBHOOK_SECRET --data-file -
+   ```
 5. **Deploy:** `npx firebase deploy --only functions`.
 6. **Test with a real card:** buy a cheap piece on jaitlinson.com. Check that the email arrives (no [TEST] prefix), the piece shows **Sold**, and `orders/{sessionId}` has `livemode: true`. Refund it in the Stripe dashboard and re-list the piece (set `available: true` and delete `soldAt` and `orderId`).
 7. Remember: **branch previews call the same deployed functions**, so after go-live a preview checkout charges real cards too. Local runs use the emulator and `functions/.secret.local`, so they stay in test mode as long as that file has a test key.

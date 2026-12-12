@@ -161,7 +161,7 @@ export default function Home() {
     <div className="min-h-screen bg-stone-50">
       <header className="bg-white shadow-sm sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
-          <h1 className="flex items-center gap-3 font-display text-base font-medium uppercase tracking-[0.3em] text-ink">
+          <h1 className="flex items-center gap-3 whitespace-nowrap font-display text-base font-medium uppercase tracking-[0.3em] text-ink max-[359px]:gap-2 max-[359px]:text-sm max-[359px]:tracking-[0.15em]">
             <img src="/logo-mark.png" alt="" width="32" height="32" className="w-8 h-8" />
             Jaitlinson Pottery
           </h1>

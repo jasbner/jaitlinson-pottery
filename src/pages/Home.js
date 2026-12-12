@@ -161,7 +161,7 @@ export default function Home() {
     <div className="min-h-screen bg-stone-50">
       <header className="bg-white shadow-sm sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
-          <h1 className="text-2xl font-serif text-stone-800">Artisan Pottery</h1>
+          <h1 className="text-2xl font-serif text-stone-800">Jaitlinson Pottery</h1>
           <button
             onClick={() => setShowCart(!showCart)}
             className="relative p-2 hover:bg-stone-100 rounded-lg transition"
@@ -189,11 +189,6 @@ export default function Home() {
       )}
 
       <main className="max-w-7xl mx-auto px-4 py-8">
-        <div className="mb-8">
-          <h2 className="text-3xl font-serif text-stone-800 mb-2">Handcrafted Pottery</h2>
-          <p className="text-stone-600">Each piece is uniquely made with care</p>
-        </div>
-
         {notice && (
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-8 text-sm text-amber-900 flex justify-between gap-4">
             <span>{notice}</span>

@@ -44,10 +44,11 @@ export function isOnHold(p, nowMs = Date.now()) {
 export const formatPrice = (n) => `$${Number(n).toFixed(2).replace(/\.00$/, '')}`;
 
 export class CheckoutError extends Error {
-  constructor(message, { status, unavailable = [] } = {}) {
+  constructor(message, { status, unavailable = [], held = [] } = {}) {
     super(message);
     this.status = status;
     this.unavailable = unavailable;
+    this.held = held; // subset of `unavailable` that is only on hold in another open checkout
   }
 }
 
@@ -66,7 +67,8 @@ async function post(path, body) {
   if (!response.ok) {
     throw new CheckoutError(data.error || 'Something went wrong. Please try again.', {
       status: response.status,
-      unavailable: data.unavailable,
+      unavailable: Array.isArray(data.unavailable) ? data.unavailable : [],
+      held: Array.isArray(data.held) ? data.held : [],
     });
   }
   return data;

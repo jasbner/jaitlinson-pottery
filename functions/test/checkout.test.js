@@ -54,6 +54,7 @@ describe('createCheckout', () => {
     await createCheckout(mockReq({ productIds: ['pot001', 'pot002'], delivery: 'pickup' }), res, { db, stripe });
     assert.equal(res.statusCode, 409);
     assert.deepEqual(res.body.unavailable, ['pot001']);
+    assert.deepEqual(res.body.held, ['pot001'], 'reported as held, not sold');
     assert.equal(stripe.calls.length, 0);
     assert.equal((await getProduct('pot002')).hold, undefined, 'nothing held when any piece is unavailable');
   });
@@ -83,6 +84,7 @@ describe('createCheckout', () => {
     await createCheckout(mockReq({ productIds: ['sold', 'missing', 'noprice'], delivery: 'pickup' }), res, { db, stripe: fakeStripe() });
     assert.equal(res.statusCode, 409);
     assert.deepEqual(res.body.unavailable.sort(), ['missing', 'noprice', 'sold']);
+    assert.deepEqual(res.body.held, []);
   });
 
   test('refuses other origins and non-POST', async () => {

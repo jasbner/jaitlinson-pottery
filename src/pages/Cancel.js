@@ -12,9 +12,10 @@ export default function Cancel() {
   useEffect(() => {
     // Release the pieces held for this checkout right away, instead of when it expires.
     if (!sessionId) return;
+    // Keep the pending ID if this fails, so the next checkout attempt can release it.
     releaseCheckout(sessionId)
-      .catch((err) => console.warn('Could not release checkout:', err.message))
-      .finally(clearPendingSession);
+      .then(clearPendingSession)
+      .catch((err) => console.warn('Could not release checkout:', err.message));
   }, [sessionId]);
 
   return (

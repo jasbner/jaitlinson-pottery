@@ -53,7 +53,7 @@ function parseCheckoutRequest(body) {
   if (delivery === 'pickup') return { productIds: ids, delivery, address: null };
 
   if (!address || typeof address !== 'object') throw new HttpError(400, 'Missing shipping address');
-  const state = text(address.state, 'state', { max: 2 }).toUpperCase();
+  const state = text(address.state, 'state', { max: 40 }).toUpperCase();
   if (!SHIPPABLE_STATES.includes(state)) {
     throw new HttpError(400, 'We only ship within the contiguous US (not Hawaii, Alaska, territories or APO/FPO addresses). Local pickup is available.');
   }

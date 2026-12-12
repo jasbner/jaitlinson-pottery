@@ -23,20 +23,25 @@ function firstHttpsImage(data) {
   return candidates.find((u) => typeof u === 'string' && u.startsWith('https://')) || null;
 }
 
-// Reserves every piece for this checkout, or none of them. Throws a 409 listing the
-// pieces that are sold, missing or held by another shopper.
+// Reserves every piece for this checkout, or none of them. Throws a 409 whose `unavailable`
+// lists every piece that can't be reserved; `held` is the subset that is only on hold in
+// another open checkout (it may free up within HOLD_MINUTES), the rest are sold or gone.
 async function reserve(db, productIds, { holdId, nowMs, holdMs }) {
   return db.runTransaction(async (tx) => {
     const snaps = await tx.getAll(...productIds.map((id) => productRef(db, id)));
     const unavailable = [];
+    const held = [];
     for (const snap of snaps) {
       const d = snap.data();
-      if (!snap.exists || d.available !== true || !isValidPrice(d.price) || heldByOther(d, holdId, nowMs)) {
+      if (!snap.exists || d.available !== true || !isValidPrice(d.price)) {
         unavailable.push(snap.id);
+      } else if (heldByOther(d, holdId, nowMs)) {
+        unavailable.push(snap.id);
+        held.push(snap.id);
       }
     }
     if (unavailable.length) {
-      throw new HttpError(409, 'Some pieces were just reserved or sold', { unavailable });
+      throw new HttpError(409, 'Some pieces were just reserved or sold', { unavailable, held });
     }
     const until = Timestamp.fromMillis(nowMs + holdMs);
     for (const snap of snaps) tx.update(snap.ref, { hold: { id: holdId, until } });

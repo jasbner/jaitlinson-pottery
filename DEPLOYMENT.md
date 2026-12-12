@@ -110,7 +110,7 @@ Stored in Google Secret Manager, never in the repo. Set one with `npx firebase f
 | `STRIPE_WEBHOOK_SECRET` | signing secret of the webhook endpoint (`whsec_…`) | returned when the endpoint is created (below) |
 | `RESEND_API_KEY` | Resend API key (`re_…`) | resend.com → API Keys |
 
-Read a value back with `npx firebase functions:secrets:access NAME`.
+All three must exist **before the first deploy** of these functions (the deploy fails, or stops to ask for the value, if one is missing). So: create the Resend key and the webhook endpoint (below), set all three secrets, then deploy. Read a value back with `npx firebase functions:secrets:access NAME`.
 
 ### Stripe webhook endpoint
 
@@ -135,7 +135,9 @@ curl -s https://api.stripe.com/v1/webhook_endpoints -u "$SK:" | grep -E '"(id|ur
 curl -s "https://api.stripe.com/v1/events?type=checkout.session.completed&limit=3" -u "$SK:" | grep -E '"(id|pending_webhooks)"'
 ```
 
-`pending_webhooks` above 0 for long means deliveries are failing: check `npx firebase functions:log --only stripeWebhook`. Stripe retries a failed delivery for up to 3 days.
+`pending_webhooks` above 0 for long means deliveries are failing: check `npx firebase functions:log --only stripeWebhook`. Stripe retries a failed delivery for up to 3 days in live mode (only a few times over a few hours in test mode).
+
+The webhook marks pieces sold **before** it sends the email, but it returns an error if the email fails so that Stripe retries the email. So a broken `RESEND_API_KEY` makes every delivery fail. Fix it promptly: Stripe emails the account owner about failing deliveries and, if they keep failing for days, **disables the endpoint**, after which new sales are no longer marked sold. Re-enable it with `curl https://api.stripe.com/v1/webhook_endpoints/we_… -u "$SK:" -d disabled=false`. In rare cases (a retry overlapping a slow first delivery) you may get the same sale email twice; that is expected.
 
 ### Sale email (Resend)
 

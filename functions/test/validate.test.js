@@ -38,7 +38,7 @@ describe('parseCheckoutRequest', () => {
     assert.deepEqual(Object.keys(r).sort(), ['address', 'delivery', 'productIds']);
   });
 
-  for (const state of ['HI', 'AK', 'PR', 'GU', 'AA', 'AE', 'AP', 'XX']) {
+  for (const state of ['HI', 'AK', 'PR', 'GU', 'AA', 'AE', 'AP', 'XX', 'Texas']) {
     test(`refuses shipping to ${state}`, () => {
       assert.throws(() => parseCheckoutRequest({ productIds: ['pot001'], delivery: 'ship', address: { ...address, state } }),
         (e) => e.status === 400 && /contiguous US/.test(e.message));

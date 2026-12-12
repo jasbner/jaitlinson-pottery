@@ -121,9 +121,18 @@ export default function Home() {
       window.location.assign(result.url);
     } catch (err) {
       if (err.status === 409 && err.unavailable?.length) {
-        const names = err.unavailable.map((id) => pottery.find((p) => p.id === id)?.name || 'A piece');
-        setCheckoutError(`${listNames(names)} ${names.length === 1 ? 'was' : 'were'} just reserved or sold by someone else and removed from your cart.`);
-        setCartIds((ids) => ids.filter((id) => !err.unavailable.includes(id)));
+        const nameOf = (id) => pottery.find((p) => p.id === id)?.name || 'A piece';
+        const held = err.unavailable.filter((id) => err.held.includes(id));
+        const gone = err.unavailable.filter((id) => !err.held.includes(id));
+        const messages = [];
+        if (gone.length) {
+          messages.push(`${listNames(gone.map(nameOf))} just sold and ${gone.length === 1 ? 'was' : 'were'} removed from your cart.`);
+          setCartIds((ids) => ids.filter((id) => !gone.includes(id)));
+        }
+        if (held.length) {
+          messages.push(`${listNames(held.map(nameOf))} ${held.length === 1 ? 'is' : 'are'} reserved in another open checkout right now (maybe yours, in another tab). Try again in a few minutes, or remove ${held.length === 1 ? 'it' : 'them'} to check out without.`);
+        }
+        setCheckoutError(messages.join(' '));
         loadPottery();
       } else {
         setCheckoutError(err.message);

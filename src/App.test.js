@@ -81,3 +81,20 @@ test('an old cart format (whole product objects) still loads, and sold pieces ar
   expect(await screen.findByText(/tall vase sold and was removed/i)).toBeInTheDocument();
   expect(JSON.parse(localStorage.getItem('potteryCart'))).toEqual(['pot001']);
 });
+
+test('a piece held in another checkout stays in the cart; a sold one is removed', async () => {
+  localStorage.setItem('potteryCart', JSON.stringify(['pot001']));
+  global.fetch.mockResolvedValue({
+    ok: false,
+    status: 409,
+    json: async () => ({ error: 'Some pieces were just reserved or sold', unavailable: ['pot001'], held: ['pot001'] }),
+  });
+  render(<App />);
+  userEvent.click(await screen.findByRole('button', { name: /cart \(1 items\)/i }));
+  const cart = screen.getByRole('dialog', { name: /your cart/i });
+  userEvent.click(within(cart).getByLabelText(/local pickup/i));
+  userEvent.click(within(cart).getByRole('button', { name: /continue to payment/i }));
+  expect(await within(cart).findByRole('alert')).toHaveTextContent(/blue bowl is reserved in another open checkout/i);
+  expect(JSON.parse(localStorage.getItem('potteryCart'))).toEqual(['pot001']);
+  expect(window.location.assign).not.toHaveBeenCalled();
+});

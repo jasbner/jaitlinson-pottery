@@ -105,7 +105,7 @@ export default function CartDrawer({ items, onRemove, onClose, onCheckout, busy,
                   <div className="flex-1">
                     <h3 className="text-sm font-medium text-stone-800">{item.name}</h3>
                     <p className="text-stone-600">{formatPrice(item.price)}</p>
-                    {isOnHold(item) && <p className="text-xs text-amber-700">On hold in a checkout</p>}
+                    {isOnHold(item) && <p className="text-xs text-amber-700">Reserved in an open checkout</p>}
                   </div>
                   <button type="button" onClick={() => onRemove(item.id)} className="text-stone-400 hover:text-stone-600" aria-label={`Remove ${item.name}`}>
                     <X className="w-5 h-5" />

@@ -1,9 +1,9 @@
 # Jaitlinson Pottery
 
-Source for https://jaitlinson.com — a small shop built with React (Create React App + Tailwind). Products are stored in Firestore, and checkout goes through Stripe via a Firebase Cloud Function.
+Source for https://jaitlinson.com — a small shop for one-of-a-kind pottery, built with React (Create React App + Tailwind). Products are stored in Firestore. Checkout goes through Stripe via Firebase Cloud Functions, which price the order server-side, hold each piece while the buyer pays, mark it sold and email the owner.
 
 - **Frontend** (`src/`, `public/`): deployed to Cloudflare Pages automatically on every push to `main`.
-- **Checkout function** (`functions/`): deployed to Firebase manually.
+- **Checkout functions** (`functions/`): deployed to Firebase manually.
 - **Security rules** (`firestore.rules`, `storage.rules`): deployed to Firebase manually.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for how releases, rollbacks, and secrets work.
@@ -28,12 +28,12 @@ The Firebase CLI is a dev dependency, so after `npm ci` run it as `npx firebase 
 
 ```bash
 npm ci
-cd functions && npm ci   # only needed when working on the checkout function
+cd functions && npm ci   # needed to run the functions locally or test them
 ```
 
 ### 3. Settings (nothing to do)
 
-The site's public browser settings (Firebase web config and the Stripe *publishable* key) are committed in [`.env`](.env). They are not secrets: they're compiled into the JavaScript every visitor downloads. Never put a secret there.
+The site's public browser settings (Firebase web config) are committed in [`.env`](.env). They are not secrets: they're compiled into the JavaScript every visitor downloads. Never put a secret there.
 
 For per-machine overrides, create `.env.local` (gitignored); it takes precedence over `.env`. The main use is `REACT_APP_USE_EMULATORS=true`.
 
@@ -53,7 +53,22 @@ REACT_APP_USE_EMULATORS=true npm start   # terminal 2
 
 (Or put `REACT_APP_USE_EMULATORS=true` in `.env.local`.) Emulator data is wiped when the emulators stop.
 
-Checkout does not work against the emulators yet (the local function has no Stripe key); use a live-data run to test checkout.
+To test **checkout** against the emulators, create `functions/.secret.local` (gitignored) once:
+
+```bash
+STRIPE_SECRET_KEY=sk_test_…        # Stripe test secret key: npx firebase functions:secrets:access STRIPE_SECRET_KEY
+STRIPE_WEBHOOK_SECRET=whsec_local  # any value; only used to sign replayed events locally
+RESEND_API_KEY=log                 # prints the sale email in the emulator log instead of sending it
+```
+
+Then buy something at http://localhost:3000 with the test card below. Stripe can't reach your machine, so deliver the payment event to the local webhook yourself (the session ID is on the success page):
+
+```bash
+npm run stripe:replay -- cs_test_…                            # checkout.session.completed
+npm run stripe:replay -- cs_test_… checkout.session.expired   # optional
+```
+
+The piece shows **Sold**, the order appears in the Emulator UI (Firestore → `orders`), and the sale email is printed in the emulators' terminal. Put a real Resend key in `RESEND_API_KEY` to actually send it.
 
 **Against live data.** Plain `npm start` reads the **live** Firestore and calls the deployed functions, so be careful when testing anything that writes.
 
@@ -61,14 +76,18 @@ Either way it opens at http://localhost:3000. The dev server reads `.env` and `.
 
 ### Testing checkout
 
-Stripe is currently in **test mode**. Use card `4242 4242 4242 4242`, any future expiry date, and any CVC — no real charge is made.
+Stripe is currently in **test mode**. Use card `4242 4242 4242 4242`, any future expiry date, any CVC and any ZIP — no real charge is made. Shipping is only offered to the contiguous US; pick local pickup to skip the address.
 
 ## Other commands
 
 | Command | What it does |
 |---------|--------------|
-| `npm test` | Run tests in watch mode |
+| `npm test` | Run the frontend tests in watch mode (`CI=true npm test` runs once) |
 | `npm run test:rules` | Test `firestore.rules` and `storage.rules` against the emulators |
+| `npm run test:functions` | Test the checkout and webhook functions against the Firestore emulator |
+| `npm run stripe:replay -- cs_test_…` | Send a Stripe test event for that session to the local webhook |
 | `npm run emulators` | Start the local Firebase emulators (project `demo-pottery`) |
 | `npm run seed` | Add sample products to the running Firestore emulator |
 | `npm run build` | Production build into `build/` (what Cloudflare runs) |
+
+The `test:rules` and `test:functions` commands start their own emulators, so stop `npm run emulators` first (or they fail with "port taken").

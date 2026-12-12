@@ -5,10 +5,10 @@ The site has three independently deployed parts:
 | Part | What | Hosted on | How it deploys |
 |------|------|-----------|----------------|
 | Frontend | React app (Create React App) in `src/` + `public/` | Cloudflare Pages, project `jaitlinson-pottery` | Automatically on every push to GitHub |
-| Backend | `createCheckoutSession` Cloud Function in `functions/` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
+| Backend | Cloud Functions `createCheckout`, `releaseCheckout`, `stripeWebhook` in `functions/` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
 | Security rules | `firestore.rules`, `storage.rules` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
 
-Product data lives in Firestore (collection `pottery-image`) in the same Firebase project and is edited directly in the Firebase console — no deploy needed.
+Product data lives in Firestore (collection `pottery-image`) in the same Firebase project and is edited directly in the Firebase console — no deploy needed. Sold pieces are marked automatically (`available: false`, `soldAt`, `orderId`) by the webhook; orders are recorded in the `orders` collection.
 
 ## Frontend (Cloudflare Pages)
 
@@ -46,7 +46,14 @@ Deployments tab → `···` on an earlier deployment → **Rollback to this dep
 The browser settings are committed in [`.env`](.env), so every build (production and branch previews, plus `npm start` locally) gets the same values with no dashboard setup:
 
 - `REACT_APP_FIREBASE_API_KEY`, `REACT_APP_FIREBASE_AUTH_DOMAIN`, `REACT_APP_FIREBASE_PROJECT_ID`, `REACT_APP_FIREBASE_STORAGE_BUCKET`, `REACT_APP_FIREBASE_MESSAGING_SENDER_ID`, `REACT_APP_FIREBASE_APP_ID`, `REACT_APP_FIREBASE_MEASUREMENT_ID`
-- `REACT_APP_STRIPE_PUBLISHABLE_KEY`
+
+The frontend has **no Stripe key**: checkout redirects to the URL the `createCheckout` function returns. (`REACT_APP_STRIPE_PUBLISHABLE_KEY` is no longer used; delete it from Cloudflare's Production variables.)
+
+**The Firebase browser key is API-restricted** (Google Cloud → APIs & Services → Credentials, key `055e9ee6-…`) to Firestore, Storage, Identity Toolkit, Secure Token, Firebase Installations and App Check. If you add a Firebase feature that calls another Google API from the browser, add that API to the key or the browser gets `403 API_KEY_SERVICE_BLOCKED`:
+
+```bash
+~/google-cloud-sdk/bin/gcloud services api-keys describe 055e9ee6-3db9-4324-bdf5-3e8090e1c41a --project jaitlinson-pottery
+```
 
 These are baked into the JavaScript bundle at build time, so a change takes effect on the next build (push a commit). They are visible to anyone viewing the site, and the repo is public: never put a secret key in `.env`. Secrets live in Firebase Secret Manager.
 
@@ -54,25 +61,30 @@ These are baked into the JavaScript bundle at build time, so a change takes effe
 
 Per-machine overrides go in `.env.local` (gitignored) — see [README.md](README.md#local-setup).
 
-## Stripe: test mode vs. live
+## How a sale works
 
-**As of December 2026 the live site uses Stripe test mode** (`pk_test_…`), so checkout on jaitlinson.com cannot take real payments. To go live, the publishable key and the secret key must be switched together, from the same Stripe account and mode:
+1. The shopper picks pieces, chooses **shipping** ($15, contiguous US only) or **local pickup** (free), and, for shipping, enters their address on our site. The browser sends only product IDs, the delivery choice and the address to `createCheckout`.
+2. `createCheckout` checks the request's origin and the address, then in one Firestore transaction **puts a 40-minute hold** on every piece (all or none; a piece that is sold or held by someone else gets a 409 and the shop tells the shopper). Prices and names come from Firestore, never from the browser. It creates a Stripe Checkout Session that expires after 31 minutes and returns its URL.
+3. The shopper pays on Stripe's page (card only; Stripe shows the fixed shipping line and the ship-to address).
+4. Stripe calls `stripeWebhook` (`checkout.session.completed`). The webhook verifies Stripe's signature, then in one transaction marks the pieces sold and creates `orders/{sessionId}`. It then emails the owner through Resend. Delivery is idempotent: a repeat of the same event doesn't create a second order or email. If the email fails the webhook returns 500 so Stripe retries.
+5. If the shopper backs out, the Cancel page calls `releaseCheckout`, which expires the session and frees the hold at once. Otherwise `checkout.session.expired` frees it after 31 minutes, and the hold lapses on its own after 40.
 
-1. In the Stripe dashboard, turn off *Test mode* and copy the live keys (`pk_live_…` and `sk_live_…`).
-2. Backend: set the secret key and redeploy the function.
-   ```bash
-   firebase functions:secrets:set STRIPE_SECRET_KEY   # paste sk_live_…
-   firebase deploy --only functions
-   ```
-3. Frontend: set `REACT_APP_STRIPE_PUBLISHABLE_KEY` to `pk_live_…` in `.env` and push (if the Cloudflare Production environment still has its own copy of this variable, that copy wins: update or delete it).
-4. Make a small real purchase and refund it from the Stripe dashboard to confirm.
+If the same piece is ever paid for twice (it shouldn't be possible), the second order is still recorded with a `conflicts` list and the email starts with **"Refund the buyer"**.
 
-The publishable key and secret key must be the same mode — a mismatched pair makes checkout fail. Because local runs and branch previews call the **same deployed function**, once it has the live secret key they also need the live publishable key, and checkout from them charges real cards. (Testing safely after going live would require a separate test-mode function; not set up today.)
+Shipping price, pickup wording and allowed states are in [`functions/config.js`](functions/config.js) (`DELIVERY`, `SHIPPABLE_STATES`); the shop's labels mirror them in [`src/config.js`](src/config.js). Change both, then deploy functions and push.
+
+Known limitation: anyone can place holds without paying (a hold lasts 40 minutes at most). If that is ever abused, add Firebase App Check to `createCheckout`.
 
 ## Backend (Firebase Cloud Functions)
 
-`functions/index.js` defines one HTTPS function, `createCheckoutSession` (Node 24, region `us-central1`), which the frontend calls at
-`https://us-central1-<projectId>.cloudfunctions.net/createCheckoutSession`.
+`functions/index.js` defines these HTTPS functions (Node 24, region `us-central1`, at `https://us-central1-jaitlinson-pottery.cloudfunctions.net/<name>`):
+
+| Function | Called by | Does |
+|---|---|---|
+| `createCheckout` | the shop (CORS: jaitlinson.com, www, `*.jaitlinson-pottery.pages.dev`, localhost) | holds pieces, creates the Stripe Checkout Session |
+| `releaseCheckout` | the Cancel page | expires an open session and frees its hold |
+| `stripeWebhook` | Stripe | marks pieces sold, records the order, sends the sale email |
+| `createCheckoutSession` | the old frontend | **deprecated**: delete it once the new frontend is live (`npx firebase functions:delete createCheckoutSession`) |
 
 Deploy manually from a machine logged in to Firebase. The Firebase CLI is a dev dependency of this repo, so run it with `npx` from the repo root:
 
@@ -80,19 +92,73 @@ Deploy manually from a machine logged in to Firebase. The Firebase CLI is a dev 
 npm ci                          # once, installs the CLI
 npx firebase login              # once
 (cd functions && npm ci)
+npm run test:functions          # tests against the Firestore emulator
 npx firebase deploy --only functions
 ```
 
 (The `firebase …` commands elsewhere in this file work the same way as `npx firebase …`.)
 
-The Stripe secret key is stored in Google Secret Manager, not in the repo:
+Logs: `npx firebase functions:log` (add `--only stripeWebhook` to narrow it).
+
+### Secrets
+
+Stored in Google Secret Manager, never in the repo. Set one with `npx firebase functions:secrets:set NAME` (it prompts for the value), then `npx firebase deploy --only functions` so the functions pick it up.
+
+| Secret | What | Where it comes from |
+|---|---|---|
+| `STRIPE_SECRET_KEY` | Stripe secret key (`sk_test_…` today) | Stripe → Developers → API keys |
+| `STRIPE_WEBHOOK_SECRET` | signing secret of the webhook endpoint (`whsec_…`) | returned when the endpoint is created (below) |
+| `RESEND_API_KEY` | Resend API key (`re_…`) | resend.com → API Keys |
+
+Read a value back with `npx firebase functions:secrets:access NAME`.
+
+### Stripe webhook endpoint
+
+Create it with the Stripe API (no dashboard needed). The response's `secret` is the `STRIPE_WEBHOOK_SECRET`:
 
 ```bash
-firebase functions:secrets:set STRIPE_SECRET_KEY
-firebase deploy --only functions   # redeploy to pick up a new secret value
+SK=$(npx firebase functions:secrets:access STRIPE_SECRET_KEY)
+curl -s https://api.stripe.com/v1/webhook_endpoints -u "$SK:" \
+  -d url=https://us-central1-jaitlinson-pottery.cloudfunctions.net/stripeWebhook \
+  -d "enabled_events[]=checkout.session.completed" \
+  -d "enabled_events[]=checkout.session.async_payment_succeeded" \
+  -d "enabled_events[]=checkout.session.expired" \
+  -d description="jaitlinson.com orders" | grep -E '"(id|secret|livemode)"'
+npx firebase functions:secrets:set STRIPE_WEBHOOK_SECRET   # paste the whsec_… value
+npx firebase deploy --only functions
 ```
 
-Logs: `firebase functions:log` or the Firebase console.
+Test mode and live mode each need their own endpoint and secret. List endpoints and recent deliveries:
+
+```bash
+curl -s https://api.stripe.com/v1/webhook_endpoints -u "$SK:" | grep -E '"(id|url|status)"'
+curl -s "https://api.stripe.com/v1/events?type=checkout.session.completed&limit=3" -u "$SK:" | grep -E '"(id|pending_webhooks)"'
+```
+
+`pending_webhooks` above 0 for long means deliveries are failing: check `npx firebase functions:log --only stripeWebhook`. Stripe retries a failed delivery for up to 3 days.
+
+### Sale email (Resend)
+
+The webhook sends each sale to `ADMIN_EMAIL` (jasbner@gmail.com) from `EMAIL_FROM` in [`functions/config.js`](functions/config.js), with reply-to set to the buyer. Test-mode sales are prefixed **[TEST]**.
+
+- The Resend account must be **signed up as jasbner@gmail.com**: until a domain is verified, Resend's shared sender `onboarding@resend.dev` can only send to the account owner's address.
+- To send from `orders@jaitlinson.com` instead: add the domain in Resend, add the DNS records it lists in Cloudflare, then change `EMAIL_FROM` and deploy functions.
+
+## Stripe: test mode vs. live
+
+**As of December 2026 everything uses Stripe test mode**, so checkout on jaitlinson.com cannot take real payments. Because the frontend has no Stripe key, switching to live is a backend-only change. Do it only when the owner says so.
+
+Go-live checklist:
+
+1. **Activate the Stripe account** (business details and bank account; dashboard only). Set the public business name and branding shown on the Checkout page, and turn on **customer email receipts** (Settings → Customer emails), since the shop sends the buyer no email of its own.
+2. **Resend:** ideally verify `jaitlinson.com` first (see above) so sale emails don't come from `onboarding@resend.dev`.
+3. **Live webhook endpoint:** run the `curl` from *Stripe webhook endpoint* above with the **live** secret key (`sk_live_…`). Keep the returned live `whsec_…`.
+4. **Secrets:** `npx firebase functions:secrets:set STRIPE_SECRET_KEY` (paste `sk_live_…`, or a restricted `rk_live_…` key with write access to Checkout Sessions and read access to PaymentIntents and Products), then `npx firebase functions:secrets:set STRIPE_WEBHOOK_SECRET` (paste the live `whsec_…`).
+5. **Deploy:** `npx firebase deploy --only functions`.
+6. **Test with a real card:** buy a cheap piece on jaitlinson.com. Check that the email arrives (no [TEST] prefix), the piece shows **Sold**, and `orders/{sessionId}` has `livemode: true`. Refund it in the Stripe dashboard and re-list the piece (set `available: true` and delete `soldAt` and `orderId`).
+7. Remember: **branch previews call the same deployed functions**, so after go-live a preview checkout charges real cards too. Local runs use the emulator and `functions/.secret.local`, so they stay in test mode as long as that file has a test key.
+
+To go back to test mode, set the test `STRIPE_SECRET_KEY` and the test endpoint's `STRIPE_WEBHOOK_SECRET`, then deploy functions.
 
 ## Security rules (Firestore + Storage)
 

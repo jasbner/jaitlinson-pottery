@@ -1,7 +1,20 @@
-import React, { useState, useEffect } from 'react';
-import { ShoppingCart, Plus, X } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ShoppingCart, Plus, Check } from 'lucide-react';
 import { collection, getDocs } from 'firebase/firestore';
-import { db, functionsBaseUrl, missingConfig } from '../firebase';
+import { db, missingConfig } from '../firebase';
+import CartDrawer from '../components/CartDrawer';
+import {
+  clearPendingSession,
+  formatPrice,
+  getPendingSession,
+  isOnHold,
+  loadCart,
+  productImages,
+  releaseCheckout,
+  saveCart,
+  setPendingSession,
+  startCheckout,
+} from '../lib/shop';
 
 const NO_ITEMS = 'No pottery items found in database';
 
@@ -19,106 +32,107 @@ const fetchPotteryFromFirebase = async () => {
   }));
 };
 
+const listNames = (names) =>
+  names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+
 export default function Home() {
   const [pottery, setPottery] = useState([]);
-  const [cart, setCart] = useState([]);
+  const [cartIds, setCartIds] = useState(loadCart);
   const [loading, setLoading] = useState(true);
   const [showCart, setShowCart] = useState(false);
   const [error, setError] = useState(null);
-  const [checkoutLoading, setCheckoutLoading] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutError, setCheckoutError] = useState(null);
 
-  // Load cart from localStorage on mount
-  useEffect(() => {
-    const savedCart = localStorage.getItem('potteryCart');
-    if (savedCart) {
-      try {
-        setCart(JSON.parse(savedCart));
-      } catch (e) {
-        console.error('Error loading cart:', e);
+  useEffect(() => saveCart(cartIds), [cartIds]);
+
+  const loadPottery = useCallback(async () => {
+    try {
+      const items = await fetchPotteryFromFirebase();
+      if (items.length === 0) {
+        setError(NO_ITEMS);
+      } else {
+        setPottery(items);
+        setError(null);
       }
+      return items;
+    } catch (err) {
+      setError(err.message);
+      console.error('Load error:', err);
+      return null;
+    } finally {
+      setLoading(false);
     }
   }, []);
 
-  // Save cart to localStorage whenever it changes
   useEffect(() => {
-    if (cart.length > 0) {
-      localStorage.setItem('potteryCart', JSON.stringify(cart));
-      console.log('Cart saved to localStorage:', cart);
-    }
-  }, [cart]);
-
-  useEffect(() => {
-    const loadPottery = async () => {
-      try {
-        const items = await fetchPotteryFromFirebase();
-        if (items.length === 0) {
-          setError(NO_ITEMS);
-        } else {
-          setPottery(items);
-          setError(null);
-        }
-      } catch (err) {
-        setError(err.message);
-        console.error('Load error:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    
     loadPottery();
+  }, [loadPottery]);
+
+  // Drop pieces from the cart that have sold or been removed since they were added.
+  useEffect(() => {
+    if (!pottery.length) return;
+    setCartIds((ids) => {
+      const gone = ids.filter((id) => !pottery.some((p) => p.id === id && p.available));
+      if (!gone.length) return ids;
+      const names = gone.map((id) => pottery.find((p) => p.id === id)?.name).filter(Boolean);
+      setNotice(names.length
+        ? `${listNames(names)} sold and ${names.length === 1 ? 'was' : 'were'} removed from your cart.`
+        : 'A piece in your cart is no longer available and was removed.');
+      return ids.filter((id) => !gone.includes(id));
+    });
+  }, [pottery]);
+
+  // Coming back from Stripe with the browser's Back button can restore this page from cache.
+  useEffect(() => {
+    const onPageShow = (e) => { if (e.persisted) setCheckoutBusy(false); };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
   }, []);
 
   const addToCart = (item) => {
-    setCart([...cart, item]);
+    setCartIds((ids) => (ids.includes(item.id) ? ids : [...ids, item.id]));
   };
 
   const removeFromCart = (itemId) => {
-    setCart(cart.filter(item => item.id !== itemId));
+    setCartIds((ids) => ids.filter((id) => id !== itemId));
   };
 
-  const handleCheckout = async () => {
-    if (cart.length === 0) return;
-
-    setCheckoutLoading(true);
-
+  const handleCheckout = async ({ delivery, address }) => {
+    if (!cartIds.length) return;
+    setCheckoutBusy(true);
+    setCheckoutError(null);
+    const attempt = () => startCheckout({ productIds: cartIds, delivery, address });
     try {
-      const response = await fetch(
-        `${functionsBaseUrl}/createCheckoutSession`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            items: cart
-          }),
-        }
-      );
-
-      const { sessionId, error: checkoutError } = await response.json();
-
-      if (checkoutError) {
-        throw new Error(checkoutError);
+      let result;
+      try {
+        result = await attempt();
+      } catch (err) {
+        // Our own earlier, abandoned checkout may still be holding these pieces
+        // (e.g. the shopper used Back from Stripe). Release it and try once more.
+        const pending = getPendingSession();
+        if (err.status !== 409 || !pending) throw err;
+        await releaseCheckout(pending).catch(() => {});
+        clearPendingSession();
+        result = await attempt();
       }
-
-      const stripe = window.Stripe(process.env.REACT_APP_STRIPE_PUBLISHABLE_KEY);
-      
-      const { error: stripeError } = await stripe.redirectToCheckout({
-        sessionId: sessionId,
-      });
-
-      if (stripeError) {
-        throw new Error(stripeError.message);
-      }
+      setPendingSession(result.sessionId);
+      window.location.assign(result.url);
     } catch (err) {
-      console.error('Checkout error:', err);
-      alert(`Checkout failed: ${err.message}`);
-    } finally {
-      setCheckoutLoading(false);
+      if (err.status === 409 && err.unavailable?.length) {
+        const names = err.unavailable.map((id) => pottery.find((p) => p.id === id)?.name || 'A piece');
+        setCheckoutError(`${listNames(names)} ${names.length === 1 ? 'was' : 'were'} just reserved or sold by someone else and removed from your cart.`);
+        setCartIds((ids) => ids.filter((id) => !err.unavailable.includes(id)));
+        loadPottery();
+      } else {
+        setCheckoutError(err.message);
+      }
+      setCheckoutBusy(false);
     }
   };
 
-  const cartTotal = cart.reduce((sum, item) => sum + item.price, 0);
+  const cartItems = cartIds.map((id) => pottery.find((p) => p.id === id)).filter(Boolean);
 
   if (loading) {
     return (
@@ -133,14 +147,15 @@ export default function Home() {
       <header className="bg-white shadow-sm sticky top-0 z-10">
         <div className="max-w-7xl mx-auto px-4 py-4 flex justify-between items-center">
           <h1 className="text-2xl font-serif text-stone-800">Artisan Pottery</h1>
-          <button 
+          <button
             onClick={() => setShowCart(!showCart)}
             className="relative p-2 hover:bg-stone-100 rounded-lg transition"
+            aria-label={`Cart (${cartItems.length} items)`}
           >
             <ShoppingCart className="w-6 h-6 text-stone-700" />
-            {cart.length > 0 && (
+            {cartItems.length > 0 && (
               <span className="absolute -top-1 -right-1 bg-stone-800 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">
-                {cart.length}
+                {cartItems.length}
               </span>
             )}
           </button>
@@ -148,58 +163,14 @@ export default function Home() {
       </header>
 
       {showCart && (
-        <div className="fixed inset-0 bg-black bg-opacity-30 z-20" onClick={() => setShowCart(false)}>
-          <div 
-            className="absolute right-0 top-0 h-full w-80 bg-white shadow-xl p-6 overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-serif text-stone-800">Your Cart</h2>
-              <button onClick={() => setShowCart(false)}>
-                <X className="w-6 h-6 text-stone-600" />
-              </button>
-            </div>
-            
-            {cart.length === 0 ? (
-              <p className="text-stone-500">Your cart is empty</p>
-            ) : (
-              <>
-                <div className="space-y-4 mb-6">
-                  {cart.map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-3 pb-4 border-b">
-                      <img src={item.imageURL} alt={item.name} className="w-16 h-16 object-cover rounded" />
-                      <div className="flex-1">
-                        <h3 className="text-sm font-medium text-stone-800">{item.name}</h3>
-                        <p className="text-stone-600">${item.price}</p>
-                      </div>
-                      <button 
-                        onClick={() => removeFromCart(item.id)}
-                        className="text-stone-400 hover:text-stone-600"
-                      >
-                        <X className="w-5 h-5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                
-                <div className="border-t pt-4 mb-4">
-                  <div className="flex justify-between text-lg font-medium">
-                    <span>Total:</span>
-                    <span>${cartTotal.toFixed(2)}</span>
-                  </div>
-                </div>
-                
-                <button 
-                  onClick={handleCheckout}
-                  disabled={checkoutLoading}
-                  className="w-full bg-stone-800 text-white py-3 rounded-lg hover:bg-stone-700 transition disabled:opacity-50 disabled:cursor-not-allowed"
-                >
-                  {checkoutLoading ? 'Loading...' : 'Checkout with Stripe'}
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+        <CartDrawer
+          items={cartItems}
+          onRemove={removeFromCart}
+          onClose={() => setShowCart(false)}
+          onCheckout={handleCheckout}
+          busy={checkoutBusy}
+          error={checkoutError}
+        />
       )}
 
       <main className="max-w-7xl mx-auto px-4 py-8">
@@ -207,6 +178,13 @@ export default function Home() {
           <h2 className="text-3xl font-serif text-stone-800 mb-2">Handcrafted Pottery</h2>
           <p className="text-stone-600">Each piece is uniquely made with care</p>
         </div>
+
+        {notice && (
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 mb-8 text-sm text-amber-900 flex justify-between gap-4">
+            <span>{notice}</span>
+            <button onClick={() => setNotice(null)} className="underline">Dismiss</button>
+          </div>
+        )}
 
         {error && (
           <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-6 mb-8">
@@ -221,35 +199,43 @@ export default function Home() {
 
         {pottery.length > 0 ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {pottery.map((item) => (
-              <div key={item.id} className="bg-white rounded-lg shadow-sm overflow-hidden hover:shadow-md transition">
-                <div className="aspect-square overflow-hidden bg-stone-100">
-                  <img 
-                    src={item.imageURL} 
-                    alt={item.name}
-                    className="w-full h-full object-cover hover:scale-105 transition duration-300"
-                  />
-                </div>
-                <div className="p-4">
-                  <h3 className="text-lg font-medium text-stone-800 mb-1">{item.name}</h3>
-                  <p className="text-sm text-stone-600 mb-3">{item.description}</p>
-                  <div className="flex justify-between items-center">
-                    <span className="text-xl font-medium text-stone-800">${item.price}</span>
-                    {item.available ? (
-                      <button 
-                        onClick={() => addToCart(item)}
-                        className="bg-stone-800 text-white px-4 py-2 rounded-lg hover:bg-stone-700 transition flex items-center gap-2"
-                      >
-                        <Plus className="w-4 h-4" />
-                        Add to Cart
-                      </button>
-                    ) : (
-                      <span className="text-stone-400 text-sm">Sold Out</span>
-                    )}
+            {pottery.map((item) => {
+              const inCart = cartIds.includes(item.id);
+              const onHold = item.available && !inCart && isOnHold(item);
+              return (
+                <div key={item.id} className="bg-white rounded-lg shadow-sm overflow-hidden hover:shadow-md transition">
+                  <div className="aspect-square overflow-hidden bg-stone-100">
+                    <img
+                      src={productImages(item)[0]}
+                      alt={item.name}
+                      className="w-full h-full object-cover hover:scale-105 transition duration-300"
+                    />
+                  </div>
+                  <div className="p-4">
+                    <h3 className="text-lg font-medium text-stone-800 mb-1">{item.name}</h3>
+                    <p className="text-sm text-stone-600 mb-3">{item.description}</p>
+                    <div className="flex justify-between items-center">
+                      <span className="text-xl font-medium text-stone-800">{formatPrice(item.price)}</span>
+                      {!item.available ? (
+                        <span className="text-stone-400 text-sm">Sold</span>
+                      ) : inCart ? (
+                        <span className="text-stone-600 text-sm flex items-center gap-1"><Check className="w-4 h-4" />In cart</span>
+                      ) : onHold ? (
+                        <span className="text-amber-700 text-sm" title="Someone is checking out with this piece">On hold</span>
+                      ) : (
+                        <button
+                          onClick={() => addToCart(item)}
+                          className="bg-stone-800 text-white px-4 py-2 rounded-lg hover:bg-stone-700 transition flex items-center gap-2"
+                        >
+                          <Plus className="w-4 h-4" />
+                          Add to Cart
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         ) : !error && (
           <div className="text-center py-12 text-stone-500">

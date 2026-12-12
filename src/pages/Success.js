@@ -1,6 +1,8 @@
 import React, { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CheckCircle, Home } from 'lucide-react';
+import { CONTACT_EMAIL } from '../config';
+import { clearCheckoutState } from '../lib/shop';
 
 export default function Success() {
   const navigate = useNavigate();
@@ -8,8 +10,8 @@ export default function Success() {
   const sessionId = searchParams.get('session_id');
 
   useEffect(() => {
-    // Clear the cart from localStorage after successful checkout
-    localStorage.removeItem('potteryCart');
+    // The purchase itself is recorded by the Stripe webhook, not by this page.
+    clearCheckoutState();
   }, []);
 
   return (
@@ -24,7 +26,7 @@ export default function Success() {
         </h1>
         
         <p className="text-stone-600 mb-6">
-          Your payment has been processed successfully. You'll receive a confirmation email shortly with your order details.
+          Your payment went through. We'll be in touch at the email address you gave at checkout.
         </p>
 
         {sessionId && (
@@ -45,7 +47,8 @@ export default function Success() {
         </div>
 
         <p className="text-sm text-stone-500 mt-6">
-          Questions about your order? Contact us at support@example.com
+          Questions about your order? Email{' '}
+          <a className="underline" href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
         </p>
       </div>
     </div>

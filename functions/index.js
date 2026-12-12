@@ -1,34 +1,66 @@
 const { onRequest } = require('firebase-functions/v2/https');
 const { defineSecret } = require('firebase-functions/params');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore } = require('firebase-admin/firestore');
+const Stripe = require('stripe');
 
-// Define the Stripe secret key as a secret parameter
-const stripeSecretKey = defineSecret('STRIPE_SECRET_KEY');
+const { ALLOWED_ORIGINS } = require('./config');
+const checkout = require('./checkout');
+const { stripeWebhook } = require('./webhook');
+const { sendSaleEmail } = require('./email');
 
-// Create Stripe Checkout Session (v2)
+initializeApp();
+const db = getFirestore();
+
+const STRIPE_SECRET_KEY = defineSecret('STRIPE_SECRET_KEY');
+const STRIPE_WEBHOOK_SECRET = defineSecret('STRIPE_WEBHOOK_SECRET');
+const RESEND_API_KEY = defineSecret('RESEND_API_KEY');
+
+// Keeps a burst of requests from scaling up costs.
+const common = { maxInstances: 5 };
+
+const stripeClient = () => new Stripe(STRIPE_SECRET_KEY.value());
+
+// Starts a checkout: holds the pieces and returns a Stripe Checkout URL.
+exports.createCheckout = onRequest(
+  { ...common, secrets: [STRIPE_SECRET_KEY], cors: ALLOWED_ORIGINS },
+  (req, res) => checkout.createCheckout(req, res, { db, stripe: stripeClient() })
+);
+
+// Cancels an unpaid checkout so its pieces are released right away.
+exports.releaseCheckout = onRequest(
+  { ...common, secrets: [STRIPE_SECRET_KEY], cors: ALLOWED_ORIGINS },
+  (req, res) => checkout.releaseCheckout(req, res, { db, stripe: stripeClient() })
+);
+
+// Stripe webhook (checkout.session.completed / .expired). Called by Stripe, not browsers.
+exports.stripeWebhook = onRequest(
+  { ...common, secrets: [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, RESEND_API_KEY] },
+  (req, res) =>
+    stripeWebhook(req, res, {
+      db,
+      stripe: stripeClient(),
+      webhookSecret: STRIPE_WEBHOOK_SECRET.value(),
+      sendEmail: (order) => sendSaleEmail(order, RESEND_API_KEY.value()),
+    })
+);
+
+// DEPRECATED: the old checkout, which trusted prices sent by the browser. Kept only so the
+// currently deployed site keeps working until the new frontend is live; then delete it with
+//   npx firebase functions:delete createCheckoutSession
 exports.createCheckoutSession = onRequest(
-  {
-    secrets: [stripeSecretKey],
-    cors: true,
-  },
+  { secrets: [STRIPE_SECRET_KEY], cors: true },
   async (req, res) => {
-    // Initialize Stripe with the secret
-    const stripe = require('stripe')(stripeSecretKey.value());
-
-    // Only allow POST requests
+    const stripe = require('stripe')(STRIPE_SECRET_KEY.value());
     if (req.method !== 'POST') {
       return res.status(405).send('Method Not Allowed');
     }
-
     try {
       const { items } = req.body;
-
-      // Validate items exist
       if (!items || !Array.isArray(items) || items.length === 0) {
         return res.status(400).json({ error: 'No items provided' });
       }
-
-      // Convert your cart items to Stripe line items
-      const lineItems = items.map(item => ({
+      const lineItems = items.map((item) => ({
         price_data: {
           currency: 'usd',
           product_data: {
@@ -36,15 +68,11 @@ exports.createCheckoutSession = onRequest(
             description: item.description,
             images: [item.imageURL],
           },
-          unit_amount: Math.round(item.price * 100), // Convert to cents
+          unit_amount: Math.round(item.price * 100),
         },
         quantity: 1,
       }));
-
-      // Get the origin from headers, default to localhost for testing
       const origin = req.headers.origin || 'http://localhost:3000';
-
-      // Create Stripe checkout session
       const session = await stripe.checkout.sessions.create({
         payment_method_types: ['card'],
         line_items: lineItems,
@@ -52,7 +80,6 @@ exports.createCheckoutSession = onRequest(
         success_url: `${origin}/success?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${origin}/cancel`,
       });
-
       res.json({ sessionId: session.id });
     } catch (error) {
       console.error('Error creating checkout session:', error);
@@ -60,5 +87,3 @@ exports.createCheckoutSession = onRequest(
     }
   }
 );
-
-// Webhook will be added later when needed

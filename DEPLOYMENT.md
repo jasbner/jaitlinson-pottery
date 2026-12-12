@@ -43,14 +43,16 @@ Deployments tab → `···` on an earlier deployment → **Rollback to this dep
 
 ### Environment variables
 
-Set in the Pages project under **Settings → Variables and Secrets** (none are in the repo):
+The browser settings are committed in [`.env`](.env), so every build (production and branch previews, plus `npm start` locally) gets the same values with no dashboard setup:
 
 - `REACT_APP_FIREBASE_API_KEY`, `REACT_APP_FIREBASE_AUTH_DOMAIN`, `REACT_APP_FIREBASE_PROJECT_ID`, `REACT_APP_FIREBASE_STORAGE_BUCKET`, `REACT_APP_FIREBASE_MESSAGING_SENDER_ID`, `REACT_APP_FIREBASE_APP_ID`, `REACT_APP_FIREBASE_MEASUREMENT_ID`
 - `REACT_APP_STRIPE_PUBLISHABLE_KEY`
 
-These are baked into the JavaScript bundle at build time, so after changing one you must redeploy (push a commit, or *Retry deployment* in the dashboard). They are visible to anyone viewing the site — never put a secret key here.
+These are baked into the JavaScript bundle at build time, so a change takes effect on the next build (push a commit). They are visible to anyone viewing the site, and the repo is public: never put a secret key in `.env`. Secrets live in Firebase Secret Manager.
 
-For local development, copy `.env.example` to `.env.local` and fill in the same values — see [README.md](README.md#local-setup).
+**Precedence:** a variable set in Cloudflare → Pages → **Settings → Variables and Secrets** overrides `.env` for that environment. As of December 2026 the Production environment still has copies of these values from before `.env` existed (identical, so harmless). Delete them there to make `.env` the single source, or remember they win.
+
+Per-machine overrides go in `.env.local` (gitignored) — see [README.md](README.md#local-setup).
 
 ## Stripe: test mode vs. live
 
@@ -62,7 +64,7 @@ For local development, copy `.env.example` to `.env.local` and fill in the same 
    firebase functions:secrets:set STRIPE_SECRET_KEY   # paste sk_live_…
    firebase deploy --only functions
    ```
-3. Frontend: in Cloudflare Pages → **Settings → Variables and Secrets**, set `REACT_APP_STRIPE_PUBLISHABLE_KEY` to `pk_live_…` (Production environment), then redeploy.
+3. Frontend: set `REACT_APP_STRIPE_PUBLISHABLE_KEY` to `pk_live_…` in `.env` and push (if the Cloudflare Production environment still has its own copy of this variable, that copy wins: update or delete it).
 4. Make a small real purchase and refund it from the Stripe dashboard to confirm.
 
 The publishable key and secret key must be the same mode — a mismatched pair makes checkout fail. Because local runs and branch previews call the **same deployed function**, once it has the live secret key they also need the live publishable key, and checkout from them charges real cards. (Testing safely after going live would require a separate test-mode function; not set up today.)

@@ -31,15 +31,13 @@ npm ci
 cd functions && npm ci   # only needed when working on the checkout function
 ```
 
-### 3. Create `.env.local`
+### 3. Settings (nothing to do)
 
-```bash
-cp .env.example .env.local
-```
+The site's public browser settings (Firebase web config and the Stripe *publishable* key) are committed in [`.env`](.env). They are not secrets: they're compiled into the JavaScript every visitor downloads. Never put a secret there.
 
-Fill in the values from Cloudflare → Workers & Pages → `jaitlinson-pottery` → **Settings → Variables and Secrets**. These are public browser settings (Firebase web config and the Stripe *publishable* key), not secrets. `.env.local` is gitignored.
+For per-machine overrides, create `.env.local` (gitignored); it takes precedence over `.env`. The main use is `REACT_APP_USE_EMULATORS=true`.
 
-> If the page says **"This build has no Firebase settings"**, `.env.local` is missing or incomplete, or the dev server was started before you filled it in. (Production builds show visitors "The shop is temporarily unavailable" instead and log the detail to the browser console.)
+> If the page says **"This build has no Firebase settings"**, `.env` is missing values, or the dev server was started before you changed them. (Production builds show visitors "The shop is temporarily unavailable" instead and log the detail to the browser console.)
 
 ### 4. Run it
 
@@ -57,9 +55,9 @@ REACT_APP_USE_EMULATORS=true npm start   # terminal 2
 
 Checkout does not work against the emulators yet (the local function has no Stripe key); use a live-data run to test checkout.
 
-**Against live data.** Plain `npm start` with `.env.local` filled in reads the **live** Firestore and calls the deployed functions, so be careful when testing anything that writes.
+**Against live data.** Plain `npm start` reads the **live** Firestore and calls the deployed functions, so be careful when testing anything that writes.
 
-Either way it opens at http://localhost:3000. The dev server reads `.env.local` only at startup, so **restart it after editing that file**.
+Either way it opens at http://localhost:3000. The dev server reads `.env` and `.env.local` only at startup, so **restart it after editing them**.
 
 ### Testing checkout
 

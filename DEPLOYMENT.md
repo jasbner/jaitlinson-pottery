@@ -96,7 +96,7 @@ Logs: `firebase functions:log` or the Firebase console.
 
 `firestore.rules` and `storage.rules` control what browsers can do directly; Cloud Functions use the Admin SDK and bypass them.
 
-- **Products** (`pottery-image`) and **product photos** (Storage `products/…`): anyone can read; only the admin can create, change or delete. Photo uploads must be images under 10 MB.
+- **Products** (`pottery-image`) and **product photos** (Storage `products/…`): anyone can read; only the admin can create, change or delete. Photo uploads must be JPEG, PNG, WebP or GIF images under 10 MB.
 - **Orders** (`orders`): only the admin can read; only Cloud Functions write.
 - **Everything else**: closed.
 

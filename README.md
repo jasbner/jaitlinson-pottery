@@ -39,7 +39,7 @@ cp .env.example .env.local
 
 Fill in the values from Cloudflare → Workers & Pages → `jaitlinson-pottery` → **Settings → Variables and Secrets**. These are public browser settings (Firebase web config and the Stripe *publishable* key), not secrets. `.env.local` is gitignored.
 
-> If the page says **"No pottery items found in database"**, `.env.local` is most likely missing or incomplete — not an empty database.
+> If the page shows **`"projectId" not provided in firebase.initializeApp`**, `.env.local` is missing or incomplete (or the dev server was started before you filled it in).
 
 ### 4. Run it
 
@@ -54,6 +54,8 @@ REACT_APP_USE_EMULATORS=true npm start   # terminal 2
 ```
 
 (Or put `REACT_APP_USE_EMULATORS=true` in `.env.local`.) Emulator data is wiped when the emulators stop.
+
+Checkout does not work against the emulators yet (the local function has no Stripe key); use a live-data run to test checkout.
 
 **Against live data.** Plain `npm start` with `.env.local` filled in reads the **live** Firestore and calls the deployed functions, so be careful when testing anything that writes.
 

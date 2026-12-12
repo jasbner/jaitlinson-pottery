@@ -140,9 +140,11 @@ describe('Storage: product photos', () => {
     await assertSucceeds(deleteObject(ref(storage, 'products/pot001/a.jpg')));
   });
 
-  test('the admin cannot upload non-images, oversized files, or outside products/', async () => {
+  test('the admin cannot upload non-images, SVG, oversized files, or outside products/', async () => {
     const storage = admin().storage();
     await assertFails(uploadBytes(ref(storage, 'products/pot001/x.html'), jpeg, { contentType: 'text/html' }));
+    await assertFails(uploadBytes(ref(storage, 'products/pot001/x.svg'), jpeg, { contentType: 'image/svg+xml' }));
+    await assertSucceeds(uploadBytes(ref(storage, 'products/pot001/c.webp'), jpeg, { contentType: 'image/webp' }));
     const big = new Uint8Array(10 * 1024 * 1024 + 1);
     await assertFails(uploadBytes(ref(storage, 'products/pot001/big.jpg'), big, { contentType: 'image/jpeg' }));
     await assertFails(uploadBytes(ref(storage, 'other/a.jpg'), jpeg, { contentType: 'image/jpeg' }));

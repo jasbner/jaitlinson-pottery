@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bucket vote</title>
+<meta name="description" content="Decide something together: everyone rates each choice on a slider, anonymously, and the buckets fill once all the votes are in.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 150'%3E%3Cpath d='M14 30 L26 132 Q28 140 37 140 L83 140 Q92 140 94 132 L106 30 Z' fill='%23fff' stroke='%231a1410' stroke-width='8'/%3E%3Cpath d='M19 75 L101 75 L94 132 Q92 140 83 140 L37 140 Q28 140 26 132 Z' fill='%23e3381f'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffd447,#17120c);--ink:light-dark(#1a1410,#fbeed2);--card:light-dark(#fff,#231b13);
+--soft:light-dark(#6b5a3d,#c7b28c);--red:light-dark(#e3381f,#ff5a3d);--mus:light-dark(#ffd447,#ffcf3a);
+--pail:light-dark(#fffdf6,#3a2f24);--line:light-dark(#1a1410,#fbeed2);--track:light-dark(#f1e6c8,#3a2f24)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(20px,3vw,40px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin:0 auto}
+header .wrap{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:baseline;justify-content:space-between}
+header a{color:inherit;font-weight:600}
+.brand{font-weight:800;font-size:20px;text-decoration:none}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 10px;font-weight:800;overflow-wrap:anywhere}
+h2{font-size:22px;line-height:1.2;margin:0 0 14px;font-weight:800}
+p{margin:0 0 12px}
+.lede{font-size:18px;max-width:62ch}
+.grid{display:grid;gap:clamp(16px,2.5vw,32px);grid-template-columns:minmax(0,1fr)}
+@media(min-width:880px){.grid{grid-template-columns:minmax(0,5fr) minmax(0,7fr)}}
+.card{background:var(--card);border:2px solid var(--ink);border-radius:18px;padding:clamp(16px,2.4vw,28px);box-shadow:6px 6px 0 var(--ink)}
+.stack>*+*{margin-top:clamp(16px,2.5vw,28px)}
+label{display:block;font-weight:600;margin:0 0 6px}
+input[type=text],input[type=number]{width:100%;font:inherit;font-size:16px;padding:10px 12px;min-height:44px;border:2px solid var(--ink);border-radius:10px;background:var(--card);color:var(--ink)}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button{font:inherit;font-weight:700;min-height:44px;padding:8px 18px;border-radius:999px;border:2px solid var(--ink);background:var(--card);color:var(--ink);cursor:pointer}
+button.go{background:var(--red);color:#fff}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.x{min-width:44px;padding:0;background:transparent;border-color:transparent;font-size:22px;line-height:1}
+button.link{background:none;border:0;padding:0 2px;min-height:0;font-weight:600;text-decoration:underline;color:inherit}
+.row{display:flex;gap:8px;align-items:center}
+.row>input{flex:1}
+.opts .row+.row{margin-top:8px}
+.field{margin-bottom:16px}
+.n{display:flex;align-items:center;gap:8px}
+.n input{width:84px;text-align:center}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.msg{color:var(--soft);font-size:15px;min-height:1.4em;margin:10px 0 0}
+.msg.bad{color:var(--red);font-weight:600}
+.small{font-size:14px;color:var(--soft)}
+.tag{font-size:13px;color:var(--soft);font-weight:400}
+/* buckets */
+.bks{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:10px 8px;align-items:end}
+.bk{margin:0;text-align:center;transition:opacity .5s}
+.bk svg{width:100%;max-width:170px;display:block;margin:0 auto;overflow:visible}
+.bk .pl{fill:var(--pail);stroke:var(--line);stroke-width:3;stroke-linejoin:round}
+.bk .hd{fill:none;stroke:var(--line);stroke-width:3;stroke-linecap:round}
+.bk .rm{fill:none;stroke:var(--line);stroke-width:3}
+.bk .sh{fill:var(--ink);opacity:.14}
+.bk .lq rect,.bk .lq ellipse{fill:var(--red)}
+.bk .lq ellipse{filter:brightness(1.18)}
+.bk .lq{transition:transform 1s cubic-bezier(.3,.7,.3,1)}
+.bk .ln{stroke:var(--ink);stroke-width:2;stroke-dasharray:5 4;opacity:.7}
+.bk .sv{fill:var(--line);opacity:.18}
+.bk figcaption{display:grid;line-height:1.25;margin-top:6px}
+.bk figcaption b{font-size:16px;overflow-wrap:anywhere}
+.bk .pc{font-size:26px;font-weight:800}
+.bk .nt{font-size:13px;color:var(--soft);min-height:1.3em}
+.bk.out{opacity:.38}
+.bk.win .pc{color:var(--red)}
+.bk.win .nt{color:var(--red);font-weight:700}
+.hidden .lq{transform:translateY(0)!important}
+.hidden .lq,.bk.out .lq{visibility:hidden}
+.hidden .pc{visibility:hidden}
+.linekey{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--soft);margin:2px 0 14px}
+.linekey i{display:inline-block;width:28px;border-top:2px dashed var(--ink);opacity:.7}
+.rounds{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:16px 0 8px}
+.rounds button{padding:6px 14px}
+.rounds button[aria-pressed=true]{background:var(--ink);color:var(--card)}
+.say{font-size:17px;min-height:3em;margin:6px 0 0}
+.say b{color:var(--red)}
+.how{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);margin-top:18px}
+@media(min-width:640px){.how{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.how p{margin:0;font-size:15px}
+.how b{display:block;font-size:17px}
+/* poll */
+.drops{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.drops i{width:14px;height:18px;border:2px solid var(--ink);border-radius:50% 50% 50% 50%/60% 60% 40% 40%;display:block}
+.drops i.on{background:var(--red)}
+.share{margin:14px 0 0}
+.sl+.sl{margin-top:14px;padding-top:14px;border-top:1px solid var(--track)}
+.sl .top{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+.sl .top b{font-size:18px;overflow-wrap:anywhere}
+.sl .top span{color:var(--soft);font-size:15px;white-space:nowrap}
+.sl .top span em{font-style:normal;font-weight:700;color:var(--ink)}
+input[type=range]{width:100%;height:44px;accent-color:var(--red);margin:0;background:transparent}
+.ends{display:flex;justify-content:space-between;font-size:13px;color:var(--soft);margin-top:-6px}
+.veil{border:2px dashed var(--ink);border-radius:14px;padding:12px 14px;margin-top:14px;font-weight:600;text-align:center}
+.win-banner{background:var(--red);color:#fff;border-radius:14px;padding:14px 18px;margin-bottom:16px}
+.win-banner b{display:block;font-size:clamp(26px,4vw,38px);line-height:1.1;font-weight:800;overflow-wrap:anywhere}
+.bars{display:grid;gap:8px;margin-top:8px}
+.bar{display:grid;grid-template-columns:minmax(0,7em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.bar span:first-child{overflow-wrap:anywhere}
+.bar .tr{height:14px;background:var(--track);border-radius:7px;overflow:hidden}
+.bar .tr i{display:block;height:100%;background:var(--ink);border-radius:7px}
+.bar .v{font-weight:700;white-space:nowrap;font-size:14px}
+.list{list-style:none;margin:0;padding:0}
+.list li+li{border-top:1px solid var(--track)}
+.list a{display:flex;justify-content:space-between;gap:12px;padding:10px 0;color:inherit;text-decoration:none;min-height:44px;align-items:center}
+.list a span:first-child{font-weight:600;overflow-wrap:anywhere}
+.list a span:last-child{color:var(--soft);font-size:14px;white-space:nowrap}
+.list a:hover span:first-child{text-decoration:underline}
+details{margin-top:14px}
+summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+footer{font-size:14px;color:var(--soft)}
+footer a,footer button.link{color:var(--ink)}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){.bk .lq,.bk{transition:none}}
+</style>
+</head>
+<body>
+<header class="band" style="padding-bottom:0">
+  <div class="wrap"><a class="brand" href="./">Bucket vote</a><a href="./" id="newLink" hidden>All decisions</a></div>
+</header>
+
+<main>
+<!-- HOME -->
+<section id="home" class="band" hidden>
+  <div class="wrap">
+    <h1>Decide together, one bucket at a time</h1>
+    <p class="lede">Set the question and the choices, say how many people are voting, and share the link. Everyone slides how they feel about each choice. When the last vote lands, the buckets fill and a winner pours out.</p>
+    <div class="grid" style="margin-top:22px">
+      <div class="stack">
+        <div class="card" id="guest">
+          <h2>Start a decision</h2>
+          <p id="guestText">Only the organiser can start decisions. Got a link from them? Open it to vote — no sign-in needed.</p>
+          <div class="actions"><button type="button" class="go" id="signIn">Organiser sign in with Google</button></div>
+          <p class="msg" id="guestMsg" role="status"></p>
+        </div>
+        <form class="card" id="mk" novalidate hidden>
+          <h2>Start a decision</h2>
+          <div class="field"><label for="q">Question</label><input type="text" id="q" maxlength="120" placeholder="Where should we eat tonight?"></div>
+          <div class="field"><label>Choices <span class="tag">(2 to 6)</span></label><div class="opts" id="opts"></div>
+            <button type="button" id="addOpt" style="margin-top:10px">Add a choice</button></div>
+          <div class="field"><label for="n">How many people are voting?</label>
+            <div class="n"><button type="button" class="x" id="nDown" aria-label="One fewer voter">−</button><input type="number" id="n" min="2" max="50" inputmode="numeric" value="4"><button type="button" class="x" id="nUp" aria-label="One more voter">+</button></div>
+            <p class="small" style="margin:6px 0 0">Results stay covered until this many votes are in.</p></div>
+          <div class="actions"><button type="submit" class="go" id="create">Create and get the link</button></div>
+          <p class="msg" id="mkMsg" role="status"></p>
+        </form>
+        <div class="card" id="mine" hidden>
+          <h2>Your decisions</h2>
+          <ul class="list" id="recent"></ul>
+          <p class="small" id="recentEmpty">None yet. Start one above.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>How the buckets fill</h2>
+        <p class="small" style="margin-top:-8px">Example: five friends picking dinner.</p>
+        <div class="linekey"><i></i> the halfway line — the first bucket past it wins</div>
+        <div class="bks" id="demoB"></div>
+        <div class="rounds" id="demoR"></div>
+        <p class="say" id="demoSay" aria-live="polite"></p>
+        <div class="how">
+          <p><b>Slide</b>Rate every choice from hard no (0) to yes please (10). Nobody sees who said what.</p>
+          <p><b>Pour</b>Each ballot is 100 drops, split in proportion to your sliders. Maxing every slider gets you no extra say.</p>
+          <p><b>Knock out</b>If no bucket is past halfway, the emptiest is knocked out and its drops are re-poured by each voter's own sliders over what's left.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- POLL -->
+<section id="poll" class="band" hidden>
+  <div class="wrap">
+    <p id="pMissing" class="lede" hidden>This decision doesn't exist any more, or the link is incomplete. Ask whoever sent it for a fresh link.</p>
+    <div id="pBody" hidden>
+      <h1 id="pQ"></h1>
+      <p style="margin:0;font-weight:600" id="pCount"></p>
+      <div class="drops" id="pDrops" aria-hidden="true"></div>
+      <div class="actions share"><button type="button" id="copyBtn">Copy link</button><button type="button" id="shareBtn" hidden>Share…</button><span class="small" id="shareMsg" role="status"></span></div>
+      <div class="grid" style="margin-top:22px">
+        <div class="card">
+          <h2 id="vHead">Your vote</h2>
+          <div id="sliders"></div>
+          <div class="actions" style="margin-top:18px"><button class="go" id="voteBtn" type="button" disabled>Cast my vote</button></div>
+          <p class="msg" id="vMsg" role="status"></p>
+          <p class="small" style="margin:8px 0 0">No sign-in and no names: your vote is saved under a random id for this browser. You can change it until everyone's in.</p>
+          <div id="owner" hidden>
+            <details><summary>Organiser controls</summary>
+              <div class="actions" style="margin-top:8px"><button type="button" id="closeBtn">Close voting and reveal now</button><button type="button" id="delBtn">Delete this decision</button></div>
+            </details>
+          </div>
+        </div>
+        <div class="card">
+          <div id="banner"></div>
+          <div class="linekey"><i></i> the halfway line — the first bucket past it wins</div>
+          <div class="bks hidden" id="pollB"></div>
+          <div id="locked" class="veil">Loading…</div>
+          <div id="res" hidden>
+            <div class="rounds" id="pollR"></div>
+            <p class="say" id="pollSay" aria-live="polite"></p>
+            <h2 style="margin-top:20px;font-size:18px">How people felt</h2>
+            <div class="bars" id="avg"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="band"><div class="wrap"><span id="status"></span> <span id="who"></span></div></footer>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

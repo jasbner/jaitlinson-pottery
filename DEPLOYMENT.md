@@ -8,6 +8,7 @@ The site has three independently deployed parts:
 | Backend | Cloud Functions `createCheckout`, `releaseCheckout`, `stripeWebhook` in `functions/` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
 | Security rules | `firestore.rules`, `storage.rules` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
 | Sign-in | `auth` block in `firebase.json`, `scripts/auth-domains.mjs` | Firebase Auth, project `jaitlinson-pottery` | Manually with the Firebase CLI (rarely changes) |
+| Bucket vote | Static page in `vote/` | Cloudflare Pages, project `jaitlinson-vote` | Automatically on every push that changes `vote/` (see *Bucket vote*) |
 
 Product data lives in Firestore (collection `pottery-image`) in the same Firebase project and is managed at **https://jaitlinson.com/admin** (see *Admin and sign-in*), no deploy needed. Sold pieces are marked automatically (`available: false`, `soldAt`, `orderId`) by the webhook; orders are recorded in the `orders` collection.
 
@@ -218,6 +219,7 @@ The admin address appears in `firestore.rules`, `storage.rules`, `functions/conf
 
 - **Products** (`pottery-image`) and **product photos** (Storage `products/…`): anyone can read; only the admin can create, change or delete. Photo uploads must be JPEG, PNG, WebP or GIF images under 10 MB.
 - **Orders** (`orders`): only the admin can read; only Cloud Functions write.
+- **Bucket vote** (`bv_polls`, `bv_polls/{id}/ballots`): anyone can open a decision by its id; only the admin can list, create, close or delete them. Any signed-in browser (voters use anonymous sign-in) can read a decision's ballots and write only its own, while the decision is open.
 - **Everything else**: closed.
 
 "The admin" means a user signed in **with Google** as `jasbner@gmail.com` (verified email). That address is written in both rules files; change both together.
@@ -235,6 +237,42 @@ npx firebase deploy --only firestore:rules,storage
 ```
 
 Rules take effect within a minute. To roll back, deploy an earlier version of the files, or use *Firestore → Rules* / *Storage → Rules* in the console, which keeps a history.
+
+## Bucket vote (vote.jaitlinson.com)
+
+A group-decision page in `vote/`: plain HTML and ES modules, Firebase JS SDK from Google's CDN, no build step. It shares this Firebase project but nothing else with the shop.
+
+- **Organiser:** signs in with Google as the admin (same `isAdmin()` as the shop) on the home page to create a decision: a question, 2–6 choices and how many people will vote. Each decision lives at `vote.jaitlinson.com/?d=<id>`; the page has Copy link and Share buttons. Under *Organiser controls* on a decision: close voting early, or delete it.
+- **Voters:** open the link. The page signs them in **anonymously** (Firebase anonymous auth: no prompt, no account, no name) so the rules can hold each browser to one ballot that only it can change. A second browser or a private window counts as a new voter; that's the trade-off for no sign-in.
+- **Counting** (`vote/tally.js`, tested by `npm run test:vote`): each ballot is 100 drops split in proportion to its 0–10 sliders; if no choice holds more than half, the emptiest is knocked out and the drops re-poured, until one does. Results stay covered until the expected number of votes is in (or the organiser closes voting).
+- **Limits:** the "covered until everyone's voted" rule is the page's, not the database's: a voter who knows how could read the ballots early from the browser console. Ballots don't carry names, but the organiser's own ballot is stored under their Google uid.
+- **Data:** `bv_polls/{id}` (`q`, `opts`, `n`, `closed`, `at`) and `bv_polls/{id}/ballots/{uid}` (`s`: scores, `at`). Deleting a decision from the page deletes its ballots too.
+
+### One-time setup
+
+1. **Rules and anonymous sign-in** (`"anonymous": true` in `firebase.json`; it passes none of the shop's checks, which all require the admin's Google account):
+   ```bash
+   npm run test:rules
+   npx firebase deploy --only firestore:rules,auth
+   npm run auth:domains     # adds vote.jaitlinson.com and jaitlinson-vote.pages.dev for the organiser's Google sign-in
+   ```
+2. **Cloudflare Pages project** (dashboard → Workers & Pages → Create → Pages → connect this GitHub repo):
+   - Project name `jaitlinson-vote`, production branch `main`.
+   - Framework preset *None*, build command `exit 0`, build output directory `vote`.
+   - Settings → Builds → **Build watch paths**: include `vote/*`. In the shop's project (`jaitlinson-pottery`) add `vote/*` and `vote-tests/*` to its **exclude** paths, so a vote change doesn't rebuild the shop and vice versa.
+   - Custom domains → add `vote.jaitlinson.com` (Cloudflare creates the DNS record).
+3. **Browser key:** anonymous sign-in uses the Identity Toolkit API, which the key already allows. If the key is ever restricted by website, add `vote.jaitlinson.com` and `jaitlinson-vote.pages.dev`.
+
+After that, changes to `vote/` deploy like the shop's: a branch push gives a preview at `https://<branch>.jaitlinson-vote.pages.dev` (Google sign-in there needs `npm run auth:domains` with that host added to the script), merging to `main` goes live.
+
+### Running it locally
+
+```bash
+npm run emulators   # terminal 1
+npm run vote        # terminal 2 → http://127.0.0.1:5050
+```
+
+On localhost the page talks to the emulators (project `demo-pottery`); the emulator's Google sign-in lets you pick `jasbner@gmail.com` without a real account. Add `?live` to the URL to use live data instead.
 
 ## Checking what's live
 

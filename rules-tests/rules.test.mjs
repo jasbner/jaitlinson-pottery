@@ -7,7 +7,9 @@ import {
   assertSucceeds,
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, setLogLevel } from 'firebase/firestore';
+import {
+  collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, setLogLevel,
+} from 'firebase/firestore';
 import { ref, uploadBytes, getBytes, deleteObject } from 'firebase/storage';
 
 const PROJECT_ID = 'demo-pottery';
@@ -36,6 +38,8 @@ let env;
 const admin = () => env.authenticatedContext('admin-uid', token(ADMIN_EMAIL));
 const stranger = () => env.authenticatedContext('stranger-uid', token('someone@example.com'));
 const anon = () => env.unauthenticatedContext();
+// Signed in with Firebase anonymous auth, as Bucket vote's voters are.
+const voter = (uid = 'voter-1') => env.authenticatedContext(uid, { firebase: { sign_in_provider: 'anonymous' } });
 
 before(async () => {
   env = await initializeTestEnvironment({
@@ -55,6 +59,9 @@ beforeEach(async () => {
   await env.withSecurityRulesDisabled(async (ctx) => {
     await setDoc(doc(ctx.firestore(), 'pottery-image/pot001'), product);
     await setDoc(doc(ctx.firestore(), 'orders/cs_test_1'), { amountTotal: 6000 });
+    await setDoc(doc(ctx.firestore(), 'bv_polls/open'), { q: 'Dinner?', opts: ['Tacos', 'Ramen', 'Pizza'], n: 3, closed: false, at: new Date() });
+    await setDoc(doc(ctx.firestore(), 'bv_polls/shut'), { q: 'Lunch?', opts: ['A', 'B'], n: 2, closed: true, at: new Date() });
+    await setDoc(doc(ctx.firestore(), 'bv_polls/open/ballots/voter-2'), { s: [1, 2, 3], at: new Date() });
     await uploadBytes(ref(ctx.storage(), 'products/pot001/a.jpg'), new Uint8Array([1, 2, 3]), {
       contentType: 'image/jpeg',
     });
@@ -117,6 +124,70 @@ describe('Firestore: orders and other collections', () => {
   test('unknown collections are closed', async () => {
     await assertFails(getDoc(doc(admin().firestore(), 'secrets/x')));
     await assertFails(setDoc(doc(admin().firestore(), 'secrets/x'), { a: 1 }));
+  });
+});
+
+describe('Firestore: Bucket vote', () => {
+  const poll = () => ({ q: 'Where to eat?', opts: ['Tacos', 'Ramen'], n: 4, closed: false, at: serverTimestamp() });
+  const ballot = (s) => ({ s, at: serverTimestamp() });
+
+  test('anonymous-auth voters get nothing in the shop', async () => {
+    const db = voter().firestore();
+    await assertFails(setDoc(doc(db, 'pottery-image/new'), product));
+    await assertFails(getDoc(doc(db, 'orders/cs_test_1')));
+  });
+
+  test('only the admin creates decisions, and only valid ones', async () => {
+    await assertFails(setDoc(doc(voter().firestore(), 'bv_polls/x'), poll()));
+    await assertFails(setDoc(doc(stranger().firestore(), 'bv_polls/x'), poll()));
+    const db = admin().firestore();
+    await assertSucceeds(setDoc(doc(db, 'bv_polls/x'), poll()));
+    await assertFails(setDoc(doc(db, 'bv_polls/y'), { ...poll(), opts: ['Only one'] }));
+    await assertFails(setDoc(doc(db, 'bv_polls/y'), { ...poll(), opts: ['A', ''] }));
+    await assertFails(setDoc(doc(db, 'bv_polls/y'), { ...poll(), n: 1 }));
+    await assertFails(setDoc(doc(db, 'bv_polls/y'), { ...poll(), closed: true }));
+    await assertFails(setDoc(doc(db, 'bv_polls/y'), { ...poll(), extra: 1 }));
+  });
+
+  test('anyone can open a decision by id, but only the admin can list them', async () => {
+    await assertSucceeds(getDoc(doc(anon().firestore(), 'bv_polls/open')));
+    await assertFails(getDocs(collection(voter().firestore(), 'bv_polls')));
+    await assertSucceeds(getDocs(collection(admin().firestore(), 'bv_polls')));
+  });
+
+  test('only the admin closes or deletes, and closing changes nothing else', async () => {
+    await assertFails(updateDoc(doc(voter().firestore(), 'bv_polls/open'), { closed: true }));
+    await assertFails(deleteDoc(doc(voter().firestore(), 'bv_polls/open')));
+    const db = admin().firestore();
+    await assertFails(updateDoc(doc(db, 'bv_polls/open'), { closed: true, n: 9 }));
+    await assertSucceeds(updateDoc(doc(db, 'bv_polls/open'), { closed: true }));
+    await assertSucceeds(deleteDoc(doc(db, 'bv_polls/open')));
+  });
+
+  test('a voter writes and changes only their own ballot', async () => {
+    const db = voter('voter-1').firestore();
+    await assertSucceeds(setDoc(doc(db, 'bv_polls/open/ballots/voter-1'), ballot([9, 5, 0])));
+    await assertSucceeds(setDoc(doc(db, 'bv_polls/open/ballots/voter-1'), ballot([3, 5, 10])));
+    await assertFails(setDoc(doc(db, 'bv_polls/open/ballots/voter-2'), ballot([0, 0, 10])));
+    await assertFails(deleteDoc(doc(db, 'bv_polls/open/ballots/voter-2')));
+  });
+
+  test('signed-in voters can read the ballots; signed-out visitors cannot', async () => {
+    await assertSucceeds(getDocs(collection(voter().firestore(), 'bv_polls/open/ballots')));
+    await assertFails(getDocs(collection(anon().firestore(), 'bv_polls/open/ballots')));
+  });
+
+  test('ballots must match the decision and it must be open', async () => {
+    const db = voter('voter-1').firestore();
+    const at = 'bv_polls/open/ballots/voter-1';
+    await assertFails(setDoc(doc(db, at), ballot([1, 2])));        // wrong number of scores
+    await assertFails(setDoc(doc(db, at), ballot([1, 2, 11])));    // above 10
+    await assertFails(setDoc(doc(db, at), ballot([1, 2, -1])));    // below 0
+    await assertFails(setDoc(doc(db, at), ballot([1, 2, 2.5])));   // not whole
+    await assertFails(setDoc(doc(db, at), { s: [1, 2, 3], at: new Date(0) })); // backdated
+    await assertFails(setDoc(doc(db, 'bv_polls/shut/ballots/voter-1'), ballot([1, 2])));
+    await assertFails(setDoc(doc(db, 'bv_polls/nope/ballots/voter-1'), ballot([1, 2])));
+    await assertFails(setDoc(doc(anon().firestore(), at), ballot([1, 2, 3])));
   });
 });
 

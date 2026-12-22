@@ -6,6 +6,7 @@ Source for https://jaitlinson.com — a small shop for one-of-a-kind pottery, bu
 - **Checkout functions** (`functions/`): deployed to Firebase manually.
 - **Security rules** (`firestore.rules`, `storage.rules`): deployed to Firebase manually.
 - **Admin** at `/admin`: sign in with Google as the shop owner to add, edit and remove pieces and see orders.
+- **Bucket vote** (`vote/`, for https://vote.jaitlinson.com): a separate group-decision page that shares this Firebase project. The organiser signs in with Google to start a decision; everyone with the link rates each choice on a slider, anonymously, and the winner is revealed once all the votes are in. Plain HTML and JavaScript, no build step. See [DEPLOYMENT.md](DEPLOYMENT.md#bucket-vote-votejaitlinsoncom).
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for how releases, rollbacks, and secrets work.
 
@@ -87,6 +88,8 @@ Either way it opens at http://localhost:3000. The dev server reads `.env` and `.
 |---------|--------------|
 | `npm test` | Run the frontend tests in watch mode (`CI=true npm test` runs once) |
 | `npm run test:rules` | Test `firestore.rules` and `storage.rules` against the emulators |
+| `npm run test:vote` | Test Bucket vote's counting rule (`vote/tally.js`) |
+| `npm run vote` | Serve Bucket vote at http://127.0.0.1:5050 (it uses the emulators on localhost: run `npm run emulators` too; add `?live` to the URL for live data) |
 | `npm run test:functions` | Test the checkout and webhook functions against the Firestore emulator |
 | `npm run stripe:replay -- cs_test_…` | Send a Stripe test event for that session to the local webhook |
 | `npm run auth:domains [-- branch]` | Allow Google sign-in on the site's domains (and a branch preview) |

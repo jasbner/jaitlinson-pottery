@@ -36,6 +36,57 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ---- Bucket vote (vote.jaitlinson.com, source in vote/) ----
+    // Voters are signed in anonymously by the page (no account, no name); the organiser is
+    // isAdmin(). Anonymous sign-in passes none of the shop's checks above.
+
+    function okOpt(o, i) {
+      return o.size() <= i || (o[i] is string && o[i].size() > 0 && o[i].size() <= 40);
+    }
+    function validPoll(d) {
+      return d.keys().hasOnly(['q', 'opts', 'n', 'closed', 'at'])
+        && d.q is string && d.q.size() > 0 && d.q.size() <= 120
+        && d.opts is list && d.opts.size() >= 2 && d.opts.size() <= 6
+        && okOpt(d.opts, 0) && okOpt(d.opts, 1) && okOpt(d.opts, 2)
+        && okOpt(d.opts, 3) && okOpt(d.opts, 4) && okOpt(d.opts, 5)
+        && d.n is int && d.n >= 2 && d.n <= 50
+        && d.closed == false
+        && d.at == request.time;
+    }
+    function okScore(s, i) {
+      return s.size() <= i || (s[i] is int && s[i] >= 0 && s[i] <= 10);
+    }
+    function validBallot(d, poll) {
+      return d.keys().hasOnly(['s', 'at'])
+        && d.s is list && d.s.size() == poll.opts.size()
+        && okScore(d.s, 0) && okScore(d.s, 1) && okScore(d.s, 2)
+        && okScore(d.s, 3) && okScore(d.s, 4) && okScore(d.s, 5)
+        && d.at == request.time;
+    }
+
+    // Decisions: the link is the invitation, so anyone can open one by its id, but only
+    // the organiser can list them, create them, close them or delete them.
+    match /bv_polls/{pollId} {
+      allow get: if true;
+      allow list: if isAdmin();
+      allow create: if isAdmin() && validPoll(request.resource.data);
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['closed'])
+        && request.resource.data.closed is bool;
+      allow delete: if isAdmin();
+
+      // One ballot per signed-in browser, stored under its own uid. Every voter can read
+      // all ballots (the page counts them), each can write only their own, and only
+      // while the decision is open.
+      match /ballots/{uid} {
+        allow read: if request.auth != null;
+        allow create, update: if request.auth != null && request.auth.uid == uid
+          && get(/databases/$(database)/documents/bv_polls/$(pollId)).data.closed == false
+          && validBallot(request.resource.data, get(/databases/$(database)/documents/bv_polls/$(pollId)).data);
+        allow delete: if isAdmin();
+      }
+    }
+
     // Everything else is closed.
   }
 }

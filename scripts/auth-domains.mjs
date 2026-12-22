@@ -18,6 +18,8 @@ const DOMAINS = [
   'jaitlinson.com',
   'www.jaitlinson.com',
   `${PROJECT}.pages.dev`,
+  'vote.jaitlinson.com', // Bucket vote (vote/): Google sign-in for the organiser
+  'jaitlinson-vote.pages.dev',
 ];
 
 const branches = process.argv.slice(2);

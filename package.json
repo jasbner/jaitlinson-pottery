@@ -27,7 +27,9 @@
     "seed": "node scripts/seed-emulator.mjs",
     "test:functions": "firebase emulators:exec --project demo-pottery --only firestore \"node --test --test-concurrency=1 'functions/test/**/*.test.js'\"",
     "stripe:replay": "node functions/scripts/replay-stripe-event.js",
-    "auth:domains": "node scripts/auth-domains.mjs"
+    "auth:domains": "node scripts/auth-domains.mjs",
+    "test:vote": "node --test 'vote-tests/**/*.test.mjs'",
+    "vote": "python3 -m http.server 5050 --bind 127.0.0.1 --directory vote"
   },
   "eslintConfig": {
     "extends": [

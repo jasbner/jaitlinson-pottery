@@ -8,7 +8,7 @@ The site has three independently deployed parts:
 | Backend | Cloud Functions `createCheckout`, `releaseCheckout`, `stripeWebhook` in `functions/` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
 | Security rules | `firestore.rules`, `storage.rules` | Firebase, project `jaitlinson-pottery` | Manually with the Firebase CLI |
 | Sign-in | `auth` block in `firebase.json`, `scripts/auth-domains.mjs` | Firebase Auth, project `jaitlinson-pottery` | Manually with the Firebase CLI (rarely changes) |
-| Bucket vote | Static page in `vote/` | Cloudflare Pages, project `jaitlinson-vote` | Automatically on every push that changes `vote/` (see *Bucket vote*) |
+| Bucket vote | Static page in `vote/` | Cloudflare Pages, project `jaitlinson-vote` (https://vote.jaitlinson.com) | Automatically on every push that changes `vote/` (see *Bucket vote*) |
 
 Product data lives in Firestore (collection `pottery-image`) in the same Firebase project and is managed at **https://jaitlinson.com/admin** (see *Admin and sign-in*), no deploy needed. Sold pieces are marked automatically (`available: false`, `soldAt`, `orderId`) by the webhook; orders are recorded in the `orders` collection.
 
@@ -152,7 +152,7 @@ The webhook sends each sale to `ADMIN_EMAIL` (jasbner@gmail.com) from `EMAIL_FRO
   - `TXT _dmarc` → `v=DMARC1; p=none;`: DMARC in monitor mode, which Gmail and Yahoo expect from senders.
   
   These live on subdomains, so they don't conflict with any mailbox you add for `jaitlinson.com` later. Remove or change them only together with the Resend domain.
-- Two admin keys for doing this from the CLI live outside the repo, in `~/.config/jaitlinson/` (mode 600): `cloudflare-token` (Cloudflare API token, *Edit zone DNS* on jaitlinson.com only) and `resend-admin-key` (Resend, full access). The functions use only the sending-only `RESEND_API_KEY` secret.
+- Three admin keys for doing this from the CLI live outside the repo, in `~/.config/jaitlinson/` (mode 600): `cloudflare-token` (Cloudflare API token, *Edit zone DNS* on jaitlinson.com only), `cloudflare-pages-token` (Cloudflare API token, *Cloudflare Pages: Edit* on the account, used for Bucket vote's Pages project) and `resend-admin-key` (Resend, full access). The functions use only the sending-only `RESEND_API_KEY` secret.
 - Check the domain: `curl -s https://api.resend.com/domains -H "Authorization: Bearer $(cat ~/.config/jaitlinson/resend-admin-key)"`.
 
 ## Stripe: test mode vs. live
@@ -248,7 +248,9 @@ A group-decision page in `vote/`: plain HTML and ES modules, Firebase JS SDK fro
 - **Limits:** the "covered until everyone's voted" rule is the page's, not the database's: a voter who knows how could read the ballots early from the browser console. Ballots don't carry names, but the organiser's own ballot is stored under their Google uid.
 - **Data:** `bv_polls/{id}` (`q`, `opts`, `n`, `closed`, `at`) and `bv_polls/{id}/ballots/{uid}` (`s`: scores, `at`). Deleting a decision from the page deletes its ballots too.
 
-### One-time setup
+### One-time setup (done 22 December 2026)
+
+Everything was set up from the command line; nothing needs the dashboard.
 
 1. **Rules and anonymous sign-in** (`"anonymous": true` in `firebase.json`; it passes none of the shop's checks, which all require the admin's Google account):
    ```bash
@@ -256,14 +258,23 @@ A group-decision page in `vote/`: plain HTML and ES modules, Firebase JS SDK fro
    npx firebase deploy --only firestore:rules,auth
    npm run auth:domains     # adds vote.jaitlinson.com and jaitlinson-vote.pages.dev for the organiser's Google sign-in
    ```
-2. **Cloudflare Pages project** (dashboard → Workers & Pages → Create → Pages → connect this GitHub repo):
-   - Project name `jaitlinson-vote`, production branch `main`.
-   - Framework preset *None*, build command `exit 0`, build output directory `vote`.
-   - Settings → Builds → **Build watch paths**: include `vote/*`. In the shop's project (`jaitlinson-pottery`) add `vote/*` and `vote-tests/*` to its **exclude** paths, so a vote change doesn't rebuild the shop and vice versa.
-   - Custom domains → add `vote.jaitlinson.com` (Cloudflare creates the DNS record).
+2. **Cloudflare Pages project `jaitlinson-vote`**, created with the Pages API using `~/.config/jaitlinson/cloudflare-pages-token` (Account → Cloudflare Pages: Edit). It is connected to this GitHub repo like the shop's project:
+   - production branch `main`, build command `exit 0`, output directory `vote`
+   - build watch paths: include `vote/*` only. The shop's project (`jaitlinson-pottery`) excludes `vote/*` and `vote-tests/*`, so a vote change doesn't rebuild the shop and vice versa.
+   - custom domain `vote.jaitlinson.com`, with a proxied `CNAME vote → jaitlinson-vote.pages.dev` made with the DNS token.
+
+   To check or change it:
+   ```bash
+   ACC=$(curl -s -H "Authorization: Bearer $(cat ~/.config/jaitlinson/cloudflare-token)" "https://api.cloudflare.com/client/v4/zones?name=jaitlinson.com" | python3 -c "import json,sys; print(json.load(sys.stdin)['result'][0]['account']['id'])")
+   T=$(cat ~/.config/jaitlinson/cloudflare-pages-token)
+   curl -s -H "Authorization: Bearer $T" https://api.cloudflare.com/client/v4/accounts/$ACC/pages/projects/jaitlinson-vote
+   # change settings: PATCH the same URL with JSON such as {"build_config": {...}} or {"source": {"type": "github", "config": {...}}}
+   # (send the whole source.config back, edited: read it first)
+   # redeploy main: curl -s -X POST -H "Authorization: Bearer $T" -F branch=main .../pages/projects/jaitlinson-vote/deployments
+   ```
 3. **Browser key:** anonymous sign-in uses the Identity Toolkit API, which the key already allows. If the key is ever restricted by website, add `vote.jaitlinson.com` and `jaitlinson-vote.pages.dev`.
 
-After that, changes to `vote/` deploy like the shop's: a branch push gives a preview at `https://<branch>.jaitlinson-vote.pages.dev` (Google sign-in there needs `npm run auth:domains` with that host added to the script), merging to `main` goes live.
+Changes to `vote/` deploy like the shop's: a branch push gives a preview at `https://<branch>.jaitlinson-vote.pages.dev` (Google sign-in there needs that host added to `scripts/auth-domains.mjs` and `npm run auth:domains`); merging to `main` goes live.
 
 ### Running it locally
 

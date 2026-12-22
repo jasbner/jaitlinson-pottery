@@ -56,11 +56,16 @@ service cloud.firestore {
     function okScore(s, i) {
       return s.size() <= i || (s[i] is int && s[i] >= 0 && s[i] <= 10);
     }
+    function sc(s, i) {
+      return s.size() > i ? s[i] : 0;
+    }
     function validBallot(d, poll) {
       return d.keys().hasOnly(['s', 'at'])
         && d.s is list && d.s.size() == poll.opts.size()
         && okScore(d.s, 0) && okScore(d.s, 1) && okScore(d.s, 2)
         && okScore(d.s, 3) && okScore(d.s, 4) && okScore(d.s, 5)
+        // at least one score above 0, so the ballot has somewhere to pour
+        && sc(d.s, 0) + sc(d.s, 1) + sc(d.s, 2) + sc(d.s, 3) + sc(d.s, 4) + sc(d.s, 5) > 0
         && d.at == request.time;
     }
 

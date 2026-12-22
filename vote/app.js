@@ -184,15 +184,16 @@ let homeStarted = false;
 function startHome() {
   if (homeStarted) return;
   homeStarted = true;
-  const counts = new Map(); // poll id -> {unsub, n}
+  const counts = new Map(); // poll id -> {unsub, bs: cleaned ballots}
   let polls = [];
   const draw = () => {
     $('recentEmpty').hidden = polls.length > 0;
     $('recent').innerHTML = polls.map((p) => {
       const c = counts.get(p.id);
-      let r = c?.n == null ? '…' : `${c.n} of ${p.n} in`;
-      if (c?.winner) r = 'Decided: ' + c.winner;
-      else if (p.closed) r = `Closed · ${c?.n ?? 0} votes`;
+      const bs = c?.bs;
+      let r = bs == null ? '…' : `${bs.length} of ${p.n} in`;
+      if (bs?.length && (p.closed || bs.length >= p.n)) r = 'Decided: ' + p.opts[tally(bs, p.opts.length).at(-1).win];
+      else if (p.closed) r = `Closed · ${bs?.length ?? 0} votes`;
       return `<li><a href="./?d=${esc(p.id)}"><span>${esc(p.q)}</span><span>${esc(r)}</span></a></li>`;
     }).join('');
   };
@@ -202,12 +203,9 @@ function startHome() {
     for (const [id, c] of counts) if (!ids.has(id)) { c.unsub(); counts.delete(id); }
     for (const p of polls) {
       if (counts.has(p.id)) continue;
-      const c = { n: null };
+      const c = { bs: null };
       c.unsub = fb.onSnapshot(fb.collection(fb.db, 'bv_polls', p.id, 'ballots'), (s) => {
-        const cur = polls.find((x) => x.id === p.id) || p;
-        const bs = s.docs.map((d) => cleanScores(d.data().s, cur.opts.length)).filter(Boolean);
-        c.n = bs.length;
-        c.winner = bs.length && (cur.closed || bs.length >= cur.n) ? cur.opts[tally(bs, cur.opts.length).at(-1).win] : null;
+        c.bs = s.docs.map((d) => cleanScores(d.data().s, p.opts.length)).filter(Boolean);
         draw();
       }, () => {});
       counts.set(p.id, c);
@@ -235,6 +233,7 @@ function cleanPoll(d) {
 }
 
 let poll = null, ballots = [], pollLoaded = false, ballotsLoaded = false, built = '', lastRes = '', sliders = null;
+let touched = false; // has this voter moved a slider since the page loaded?
 const pollPlayer = player($('pollB'), $('pollR'), $('pollSay'), () => poll?.opts || []);
 const mine = () => ballots.find((b) => b.id === user?.uid)?.s;
 
@@ -261,6 +260,13 @@ function drawPoll() {
     drawBuckets($('pollB'), poll.opts, 'p');
     $('voteBtn').hidden = done;
     $('vHead').textContent = done ? 'Voting is closed' : 'Your vote';
+    if (done) say('vMsg', '');
+    drawDrops();
+  }
+  // Ballots usually arrive after the poll: show a returning voter their own vote.
+  if (my && !touched && my.join() !== sliders.join()) {
+    sliders = [...my];
+    sliders.forEach((v, i) => ($('s' + i).value = v));
     drawDrops();
   }
   $('pCount').textContent = !ballotsLoaded ? 'Counting votes…'
@@ -314,7 +320,7 @@ function drawDrops() {
 }
 $('sliders').addEventListener('input', (e) => {
   const m = e.target.id.match(/^s(\d)$/);
-  if (m && sliders) { sliders[+m[1]] = +e.target.value; drawDrops(); }
+  if (m && sliders) { touched = true; sliders[+m[1]] = +e.target.value; drawDrops(); }
 });
 
 $('voteBtn').onclick = async () => {

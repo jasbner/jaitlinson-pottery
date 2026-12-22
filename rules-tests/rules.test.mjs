@@ -184,6 +184,7 @@ describe('Firestore: Bucket vote', () => {
     await assertFails(setDoc(doc(db, at), ballot([1, 2, 11])));    // above 10
     await assertFails(setDoc(doc(db, at), ballot([1, 2, -1])));    // below 0
     await assertFails(setDoc(doc(db, at), ballot([1, 2, 2.5])));   // not whole
+    await assertFails(setDoc(doc(db, at), ballot([0, 0, 0])));     // nothing above 0
     await assertFails(setDoc(doc(db, at), { s: [1, 2, 3], at: new Date(0) })); // backdated
     await assertFails(setDoc(doc(db, 'bv_polls/shut/ballots/voter-1'), ballot([1, 2])));
     await assertFails(setDoc(doc(db, 'bv_polls/nope/ballots/voter-1'), ballot([1, 2])));
